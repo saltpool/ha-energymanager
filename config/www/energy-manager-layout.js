@@ -38,13 +38,13 @@ energy-manager-layout .em-column{display:flex;flex-direction:column;gap:9px;min-
 energy-manager-layout .em-row{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:9px;align-items:start;min-width:0}
 energy-manager-layout .em-tile{min-width:0;position:relative;flex-shrink:0;display:flex;flex-direction:column}
 energy-manager-layout .em-card{min-width:0;width:100%;display:block}
-energy-manager-layout .em-edithead{display:none;align-items:center;gap:4px;font-size:12px;padding:3px 4px;background:var(--secondary-background-color,#303030);border:1px dashed var(--divider-color,#777);border-radius:7px 7px 0 0;min-height:30px}
+energy-manager-layout .em-edithead{display:none;align-items:center;gap:4px;font-size:12px;padding:3px 4px;background:var(--secondary-background-color,#303030);border:1px dashed var(--divider-color,#777);border-radius:7px 7px 0 0;height:30px;min-height:30px;max-height:30px;flex-shrink:0;overflow:hidden;white-space:nowrap}
 energy-manager-layout .em-editing .em-edithead{display:flex}
 energy-manager-layout .em-title{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-weight:600}
 energy-manager-layout .em-grip{cursor:grab;touch-action:none;font-size:16px;padding:1px 5px}
 energy-manager-layout .em-grip.em-locked{cursor:not-allowed;opacity:.35}
 energy-manager-layout .em-edithead button.em-locked-button{background:var(--secondary-background-color,#303030);font-weight:600}
-energy-manager-layout .em-edithead button{padding:2px 5px;font-size:12px;min-width:25px}
+energy-manager-layout .em-edithead button{padding:2px 5px;font-size:12px;min-width:25px;white-space:nowrap;flex-shrink:0}
 energy-manager-layout .em-tile.em-dragging{opacity:.4}
 energy-manager-layout .em-width-handle{display:none;position:absolute;right:-5px;top:30px;bottom:0;width:12px;z-index:4;cursor:ew-resize;touch-action:none;align-items:center;justify-content:center}
 energy-manager-layout .em-editing .em-width-handle{display:flex}
@@ -58,7 +58,6 @@ energy-manager-layout .em-spanning .em-row,energy-manager-layout .em-spanning .e
 energy-manager-layout .em-spanning .em-column-notices{display:flex;flex-direction:column}
 energy-manager-layout .em-spanning .em-column-notices>.em-row{position:static}
 energy-manager-layout .em-resize-preview{position:absolute;z-index:8;border:2px dashed var(--primary-color,#03a9f4);background:rgba(3,169,244,.08);border-radius:7px;pointer-events:none;display:flex;align-items:flex-start;justify-content:center;color:var(--primary-text-color);font-size:12px;padding:6px}
-energy-manager-layout .em-span-select{font:inherit;max-width:75px;min-width:0;color:var(--primary-text-color);background:var(--card-background-color,#242424);border:1px solid var(--divider-color,#666);border-radius:4px}
 energy-manager-layout .em-tile.em-resizing{outline:1px dashed var(--primary-color,#03a9f4);outline-offset:2px}
 energy-manager-layout .em-tile.em-resizing .em-width-handle::after{opacity:1}
 
@@ -287,15 +286,14 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       return value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).every(d=>DEVICES.includes(d)&&value[d]&&typeof value[d]==='object'&&!Array.isArray(value[d])&&Object.keys(value[d]).length<=500&&Object.entries(value[d]).every(([id,p])=>id.length>0&&id.length<=120&&p&&Object.keys(p).length===5&&Number.isInteger(p.col)&&p.col>=0&&p.col<MAX_COLUMNS&&validColumns(p.span)&&Number.isInteger(p.width)&&p.width>=1&&p.width<=12&&Number.isInteger(p.x)&&p.x>=0&&p.x<=11&&Number.isInteger(p.y)&&p.y>=0&&p.y<=1000000));
     }
     _pinCard(i,locked){
-      const tab=this._activeTab(),device=this._viewDevice(),id=this._meta(i).id;
-      if(locked){
-        const entry=this._placed?.find(r=>r.index===i);
-        if(entry)for(const r of this._placed||[])if(r.index!==undefined&&!r.fixed)this._storeFractional(r.index,r.x,r.w,Math.round(r.y));
-      }else{
+      const tab=this._activeTab(),id=this._meta(i).id;
+      for(const r of this._placed||[])if(r.index!==undefined&&!r.fixed)this._storeFractional(r.index,r.x,r.w,Math.round(r.y));
+      if(!locked){
         const pins={...tab.locked_positions};
         for(const d of DEVICES){pins[d]={...pins[d]};delete pins[d][id];}
         tab.locked_positions=pins;
       }
+      this._preserveOnRender=true;
     }
     _geometry(i,col,device=this._viewDevice()){
       const state=this._state(i),p=device==='desktop'?null:this._deviceLayouts()[device]?.[this._meta(i).id];
@@ -311,6 +309,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       const n=this._divisions(),entry=this._placed?.find(r=>r.index===i);
       if(!entry||!Number.isInteger(x)||!Number.isInteger(w)||x<0||w<1||x+w>n)return;
       y=Math.max(0,Math.min(1000000,Math.round(y)));
+      if(entry.x===x&&entry.w===w&&Math.abs(entry.y-y)<1)return;
       if(this._blocked(i,x,w,y,entry.height)){this._error='A locked card occupies this space.';this._render();return;}
       const before=this._snapshot();
       for(const r of this._placed||[])if(r.index!==undefined&&!this._meta(r.index).fixed)this._storeFractional(r.index,r.x,r.w,Math.round(r.y));
@@ -500,7 +499,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
           const w=Math.min(this._divisions(),p?.w??(pin?pin.span*pin.width:w0));
           const x=Math.max(0,Math.min(this._divisions()-w,p?.x??(pin?pin.col*12+pin.x:legacyX)));
           const entry={index:idx,x,w,y:p?.y??pin?.y??0,locked:state0.locked,explicit:!!p||!!pin,legacyGroup:col+':'+row};
-          const state=this._state(idx),m=this._meta(idx),tile=el('div','em-tile');tile.dataset.id=m.id;const head=el('div','em-edithead'),grip=el('span','em-grip','⠿');grip.title=state.locked?'Unlock this card to move it':canArrange?'Drag this card':'Customise to move this card';grip.draggable=canArrange&&!state.locked;if(state.locked||!canArrange)grip.classList.add('em-locked');head.append(grip,el('span','em-title',m.name));if(canArrange&&!state.locked){const select=el('select','em-span-select');select.setAttribute('aria-label','Width for '+m.name);for(let n=1;n<=this._divisions();n++){const opt=el('option','',Number((n/12).toFixed(2))+' col');opt.value=String(n);select.append(opt);}select.value=String(entry.w);select.addEventListener('change',()=>{const r=this._placed.find(r=>r.index===idx);if(r)this._setFractional(idx,Math.min(r.x,this._divisions()-Number(select.value)),Number(select.value),r.y);});head.append(select);}if(this._editing){const lock=button(state.locked?'🔒 Locked':'🔓 Lock',()=>this._update(idx,{locked:!this._state(idx).locked,lock_device:this._state(idx).locked?null:this._viewDevice()}));lock.title=state.locked?'Allow this card to be moved or resized':'Prevent moving and resizing this card';if(state.locked)lock.classList.add('em-locked-button');head.append(lock);}if(!m.required&&!(state.locked&&state.lock_device===this._viewDevice()))head.append(button('Hide',()=>this._hideOnCurrentDevice(idx)));const body=el('div','em-card');this._mountCard(idx,body);const companion=this._companion(idx);if(this._eligible(idx)&&companion>=0)this._mountCard(companion,body);tile.append(head,body);
+          const state=this._state(idx),m=this._meta(idx),tile=el('div','em-tile');tile.dataset.id=m.id;const head=el('div','em-edithead'),grip=el('span','em-grip','⠿');grip.title=state.locked?'Unlock this card to move it':canArrange?'Drag this card':'Customise to move this card';grip.draggable=canArrange&&!state.locked;if(state.locked||!canArrange)grip.classList.add('em-locked');head.append(grip,el('span','em-title',m.name));if(this._editing){const lock=button(state.locked?'🔒 Locked':'🔓 Lock',()=>this._update(idx,{locked:!this._state(idx).locked,lock_device:this._state(idx).locked?null:this._viewDevice()}));lock.title=state.locked?'Allow this card to be moved or resized':'Prevent moving and resizing this card';if(state.locked)lock.classList.add('em-locked-button');head.append(lock);}if(!m.required&&!(state.locked&&state.lock_device===this._viewDevice()))head.append(button('Hide',()=>this._hideOnCurrentDevice(idx)));const body=el('div','em-card');this._mountCard(idx,body);const companion=this._companion(idx);if(this._eligible(idx)&&companion>=0)this._mountCard(companion,body);tile.append(head,body);
           if(canArrange&&!state.locked){
             for(const side of ['left','right']){
               const handle=el('div','em-width-handle'+(side==='left'?' em-left':''));
@@ -520,14 +519,14 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       this._restoreScroll(scroll);
       this._scrollFrame=requestAnimationFrame(()=>{this._scrollFrame=null;if(this.isConnected)this._restoreScroll(scroll);});
     }
-    _packDivisions(entries,count,gap=9){
+    _packDivisions(entries,count,gap=9,preserve=false){
       const result=[];
       const overlap=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w;
       const find=(r,min=0)=>{
         let y=Math.max(0,min);
         for(;;){
           let next=y;
-          for(const o of result)if(overlap(r,o)&&y<o.y+o.height+gap&&y+r.height+gap>o.y)next=Math.max(next,o.y+o.height+gap);
+          for(const o of result)if(overlap(r,o)&&y<o.y+o.height+gap-1&&y+r.height+gap>o.y+1)next=Math.max(next,o.y+o.height+gap);
           if(next===y)return y;y=next;
         }
       };
@@ -540,7 +539,8 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       for(const r of ordered){
         const floor=Math.max(...floors.slice(r.x,r.x+r.w));
         const group=!r.explicit&&r.legacyGroup!==undefined?r.legacyGroup:null;
-        const y=find(r,group!==null&&groups.has(group)?Math.max(floor,groups.get(group)):floor);
+        const minimum=group!==null&&groups.has(group)?Math.max(floor,groups.get(group)):floor;
+        const y=find(r,preserve&&r.explicit?Math.max(minimum,r.y):minimum);
         reserve(r,y);
         if(group!==null){groups.set(group,y);if(!ordered.some(o=>o.sequence>r.sequence&&!o.explicit&&o.legacyGroup===group)){const members=result.filter(o=>!o.explicit&&o.legacyGroup===group);const bottom=Math.max(...members.map(o=>o.y+o.height+gap));const left=Math.floor(r.x/12)*12;for(let j=left;j<Math.min(count,left+12);j++)floors[j]=Math.max(floors[j],bottom);}}
         for(let j=r.x;j<r.x+r.w;j++)floors[j]=Math.max(floors[j],y+r.height+gap);
@@ -548,13 +548,13 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       return result;
     }
     _placeDivisions(columns,entries,editing){
-      const gap=9;
+      const gap=9,preserve=!!this._preserveOnRender;this._preserveOnRender=false;
       const place=()=>{
         if(!columns.isConnected||columns.clientWidth<=0)return;
         const pitch=(columns.clientWidth+gap)/this._divisions(),horizontalGap=Math.min(gap,pitch/2);
         for(const r of entries){r.node.style.left=r.x*pitch+'px';r.node.style.width=Math.max(1,r.w*pitch-horizontalGap)+'px';}
         const measured=entries.map(r=>({...r,height:r.node.getBoundingClientRect().height}));
-        const packed=this._packDivisions(measured,this._divisions(),gap);
+        const packed=this._packDivisions(measured,this._divisions(),gap,preserve);
         for(const r of packed)r.node.style.top=r.y+'px';
         this._placed=packed;
         for(const r of packed)if(r.locked&&!r.explicit){r.explicit=true;const original=entries.find(e=>e.index===r.index);if(original){original.explicit=true;original.y=r.y;}this._storeFractional(r.index,r.x,r.w,r.y);}
