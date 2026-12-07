@@ -156,6 +156,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
     _changeColumns(n,device='desktop'){
       if(this._profileBusy||!DEVICES.includes(device)||!validColumns(n)||n===this._columnCount(device))return;
       const old=this._columnCount(device),before=this._snapshot();
+      if(n<old&&Object.entries(this._activeTab()?.locked_positions?.[device]||{}).some(([id,p])=>this._layout[id]?.locked&&p.col+p.span>n)){this._error='Unlock cards in the columns being removed before reducing the column count.';this._render();return;}
       if(device==='desktop'&&n<old){
         const cards={...structuredClone(this._layout),...this._payload()};
         const selected=this._selectedIds(this._profiles.find(t=>t.id===this._activeProfile));
@@ -245,6 +246,8 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         if(!validColumns(tab.columns))tab.columns=DEFAULT_COLUMNS;
         tab.device_columns=deviceColumns(tab.device_columns,tab.columns);
         if(!validDeviceLayouts(tab.device_layouts))tab.device_layouts={};
+        if(!this._validPins(tab.locked_positions))tab.locked_positions={};
+        for(const positions of Object.values(tab.locked_positions))for(const [oldId,target] of aliases){if(Object.hasOwn(positions,oldId)){if(!Object.hasOwn(positions,target))positions[target]=positions[oldId];delete positions[oldId];}}
         for(const positions of Object.values(tab.device_layouts))for(const [oldId,target] of aliases){
           if(Object.hasOwn(positions,oldId)){if(!Object.hasOwn(positions,target))positions[target]=positions[oldId];delete positions[oldId];}
         }
@@ -269,6 +272,36 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       });
       return projected.filter(item=>item.col===col).sort((a,b)=>Number(b.custom)-Number(a.custom)||a.sourceCol-b.sourceCol||a.order-b.order||a.i-b.i).map(item=>item.i);
     }
+    _pins(){return this._activeTab()?.locked_positions?.[this._viewDevice()]||{};}
+    _validPins(value){
+      return value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).every(d=>DEVICES.includes(d)&&value[d]&&typeof value[d]==='object'&&!Array.isArray(value[d])&&Object.keys(value[d]).length<=500&&Object.entries(value[d]).every(([id,p])=>id.length>0&&id.length<=120&&p&&Object.keys(p).length===5&&Number.isInteger(p.col)&&p.col>=0&&p.col<MAX_COLUMNS&&validColumns(p.span)&&Number.isInteger(p.width)&&p.width>=1&&p.width<=12&&Number.isInteger(p.x)&&p.x>=0&&p.x<=11&&Number.isInteger(p.y)&&p.y>=0&&p.y<=1000000));
+    }
+    _lockedOverlap(i,col,span,y=null){
+      const grid=this.querySelector?.('.em-columns'),tiles=this.querySelectorAll?.('.em-tile');
+      if(!grid||!tiles)return false;
+      const bounds=grid.getBoundingClientRect(),tile=[...tiles].find(t=>t.dataset.id===this._meta(i).id);
+      if(!tile)return false;
+      const rect=tile.getBoundingClientRect(),top=y===null?rect.top-bounds.top:y;
+      return [...tiles].some(t=>{
+        if(t===tile)return false;
+        const index=this._configs.findIndex((_,j)=>this._meta(j).id===t.dataset.id);
+        if(index<0||!this._state(index).locked)return false;
+        const c=Number(t.closest('.em-column').dataset.column),g=this._geometry(index,c),r=t.getBoundingClientRect();
+        return col<c+g.span&&c<col+span&&top<r.bottom-bounds.top&&top+rect.height>r.top-bounds.top;
+      });
+    }
+    _pinCard(i,locked){
+      const tab=this._activeTab(),device=this._viewDevice(),id=this._meta(i).id;
+      const pins={...tab.locked_positions},positions={...pins[device]};
+      if(locked){
+        const tile=[...this.querySelectorAll('.em-tile')].find(n=>n.dataset.id===id),grid=this.querySelector('.em-columns');
+        if(tile&&grid){const r=tile.getBoundingClientRect(),g=grid.getBoundingClientRect(),col=Number(tile.closest('.em-column').dataset.column),geometry=this._geometry(i,col);
+          positions[id]={col,span:geometry.span,width:geometry.width,y:Math.max(0,Math.round(r.top-g.top)),x:Math.max(0,Math.min(11,Math.round((r.left-g.left-col*(g.width+9)/this._columnCount())/((g.width+9)/this._columnCount()/12))))};
+        }
+      }else for(const d of DEVICES){pins[d]={...pins[d]};delete pins[d][id];}
+      if(locked)pins[device]=positions;
+      tab.locked_positions=pins;
+    }
     _geometry(i,col,device=this._viewDevice()){
       const state=this._state(i),p=device==='desktop'?null:this._deviceLayouts()[device]?.[this._meta(i).id];
       const span=device==='desktop'?state.span:(validColumns(p?.span)?p.span:1);
@@ -281,15 +314,14 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       const oldCol=this._columnIds().find(c=>this._ordered(c).includes(i));
       if(oldCol===undefined)return;
       const old=this._geometry(i,oldCol),snapshot=this._snapshot(),id=this._meta(i).id;
+      if((col!==oldCol||span>old.span)&&this._lockedOverlap(i,col,span)){this._error='A locked card prevents this resize.';this._render();return;}
       if(oldCol===col&&old.span===span&&old.width===width)return;
       if(oldCol!==col){
         const previous=this._columnIds().map(c=>this._ordered(c,desktop));
         const all=previous.map(arr=>arr.filter(index=>index!==i));
         const dest=all[col],pos=before===null?dest.length:dest.indexOf(before);
         dest.splice(pos<0?dest.length:pos,0,i);
-        for(let c=0;c<all.length;c++)for(const locked of previous[c].filter(idx=>this._state(idx).locked)){
-          if(all[c].indexOf(locked)!==previous[c].indexOf(locked)){this._error='A locked card prevents this resize.';this._render();return;}
-        }
+        
         if(desktop)all.forEach((arr,c)=>arr.forEach((index,order)=>{this._layout[this._meta(index).id]={...this._state(index),col:c,order};}));
         else{
           const layouts=this._deviceLayouts(),positions=Object.assign(Object.create(null),layouts[device]||{});
@@ -313,7 +345,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       if(!this._histories.has(this._activeProfile))this._histories.set(this._activeProfile,{undo:[],redo:[]});
       return this._histories.get(this._activeProfile);
     }
-    _snapshot(){return JSON.stringify({columns:this._baseColumnCount(),device_columns:this._deviceColumns(),device_layouts:this._deviceLayouts(),cards:this._layout});}
+    _snapshot(){return JSON.stringify({columns:this._baseColumnCount(),device_columns:this._deviceColumns(),device_layouts:this._deviceLayouts(),locked_positions:this._activeTab()?.locked_positions||{},cards:this._layout});}
     _record(before){
       const after=this._snapshot();
       if(after===before)return false;
@@ -331,7 +363,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       if(!from.length)return;
       to.push(this._snapshot());
       if(to.length>this._historyLimit)to.shift();
-      const snapshot=JSON.parse(from.pop());this._setColumnCount(snapshot.columns);this._activeTab().device_columns=deviceColumns(snapshot.device_columns,snapshot.columns);this._activeTab().device_layouts=snapshot.device_layouts||{};this._layout=snapshot.cards;
+      const snapshot=JSON.parse(from.pop());this._setColumnCount(snapshot.columns);this._activeTab().device_columns=deviceColumns(snapshot.device_columns,snapshot.columns);this._activeTab().device_layouts=snapshot.device_layouts||{};this._activeTab().locked_positions=snapshot.locked_positions||{};this._layout=snapshot.cards;
       this._render();
       this._save();
     }
@@ -417,7 +449,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         const history=this._history();
         const undo=button('↶ Undo',()=>this._travel('undo'));undo.disabled=!history.undo.length||this._profileBusy;actions.append(undo);
         const redo=button('↷ Redo',()=>this._travel('redo'));redo.disabled=!history.redo.length||this._profileBusy;actions.append(redo);
-        actions.append(button('↺ Reset defaults',()=>{if(this._profileBusy)return;if(confirm('Restore desktop/tablet/mobile columns to 3/2/1 and the default arrangement and visibility of all optional cards?')){const before=this._snapshot();this._setColumnCount(DEFAULT_COLUMNS);this._activeTab().device_columns={...DEFAULT_DEVICE_COLUMNS};this._activeTab().device_layouts={};this._layout={};if(this._record(before)){this._render();this._save();}}}));
+        actions.append(button('↺ Reset defaults',()=>{if(this._profileBusy)return;if(confirm('Restore desktop/tablet/mobile columns to 3/2/1 and the default arrangement and visibility of all optional cards?')){const before=this._snapshot();this._setColumnCount(DEFAULT_COLUMNS);this._activeTab().device_columns={...DEFAULT_DEVICE_COLUMNS};this._activeTab().device_layouts={};this._activeTab().locked_positions={};this._layout={};if(this._record(before)){this._render();this._save();}}}));
         actions.append(button('⟳ Reload saved',()=>{if(this._busy||this._profileBusy)return;this._dirty=false;this._histories.delete(this._activeProfile);this._fetch();}));
       }
       if(this._picker){
@@ -471,7 +503,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       const canArrange=this._editing&&this._canArrange();
       const columns=el('div','em-columns');columns.style.setProperty('--em-columns',String(this._columnCount()));root.append(columns);
       const count=this._columnCount(),lists=this._columnIds().map(col=>this._ordered(col));
-      const spanning=lists.some((items,col)=>items.some(i=>this._geometry(i,col).span>1));
+      const spanning=lists.some((items,col)=>items.some(i=>this._geometry(i,col).span>1||this._state(i).locked));
       if(spanning)columns.classList.add('em-spanning');
       const rows=Array.from({length:count},()=>[]);
       const bottoms=[];
@@ -489,7 +521,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
           const rowEl=el('div','em-row');rowEl.dataset.column=String(col);rowEl.dataset.before=String(row[0]);
           for(const idx of row){
             const geometry=this._geometry(idx,col);
-            const state=this._state(idx),m=this._meta(idx),tile=el('div','em-tile');tile.style.gridColumn=`span ${geometry.width}`;tile.dataset.id=m.id;const head=el('div','em-edithead'),grip=el('span','em-grip','⠿');grip.title=state.locked?'Unlock this card to move it':canArrange?'Drag this card':'Customise to move this card';grip.draggable=canArrange&&!state.locked;if(state.locked||!canArrange)grip.classList.add('em-locked');head.append(grip,el('span','em-title',m.name));if(this._editing&&!state.locked&&this._columnCount()>1){const select=el('select','em-span-select');select.setAttribute('aria-label','Column span for '+m.name);for(let n=1;n<=this._columnCount()-col;n++){const opt=el('option','',n+' col');opt.value=String(n);select.append(opt);}select.value=String(geometry.span);select.addEventListener('change',()=>this._setGeometry(idx,col,Number(select.value),Number(select.value)>1?12:geometry.width));head.append(select);}if(this._editing){const lock=button(state.locked?'🔒 Locked':'🔓 Lock',()=>this._update(idx,{locked:!this._state(idx).locked,lock_device:this._state(idx).locked?null:this._viewDevice()}));lock.title=state.locked?'Allow this card to be moved or resized':'Prevent moving and resizing this card';if(state.locked)lock.classList.add('em-locked-button');head.append(lock);}if(!m.required&&!(state.locked&&state.lock_device===this._viewDevice()))head.append(button('Hide',()=>this._hideOnCurrentDevice(idx)));const body=el('div','em-card');this._mountCard(idx,body);const companion=this._companion(idx);if(this._eligible(idx)&&companion>=0)this._mountCard(companion,body);tile.append(head,body);
+            const state=this._state(idx),m=this._meta(idx),tile=el('div','em-tile');tile.style.gridColumn=`span ${geometry.width}`;const pin=state.locked?this._pins()[m.id]:null;if(pin&&geometry.span===1)tile.style.gridColumn=`${Math.min(pin.x,12-geometry.width)+1} / span ${geometry.width}`;tile.dataset.id=m.id;const head=el('div','em-edithead'),grip=el('span','em-grip','⠿');grip.title=state.locked?'Unlock this card to move it':canArrange?'Drag this card':'Customise to move this card';grip.draggable=canArrange&&!state.locked;if(state.locked||!canArrange)grip.classList.add('em-locked');head.append(grip,el('span','em-title',m.name));if(this._editing&&!state.locked&&this._columnCount()>1){const select=el('select','em-span-select');select.setAttribute('aria-label','Column span for '+m.name);for(let n=1;n<=this._columnCount()-col;n++){const opt=el('option','',n+' col');opt.value=String(n);select.append(opt);}select.value=String(geometry.span);select.addEventListener('change',()=>this._setGeometry(idx,col,Number(select.value),Number(select.value)>1?12:geometry.width));head.append(select);}if(this._editing){const lock=button(state.locked?'🔒 Locked':'🔓 Lock',()=>this._update(idx,{locked:!this._state(idx).locked,lock_device:this._state(idx).locked?null:this._viewDevice()}));lock.title=state.locked?'Allow this card to be moved or resized':'Prevent moving and resizing this card';if(state.locked)lock.classList.add('em-locked-button');head.append(lock);}if(!m.required&&!(state.locked&&state.lock_device===this._viewDevice()))head.append(button('Hide',()=>this._hideOnCurrentDevice(idx)));const body=el('div','em-card');this._mountCard(idx,body);const companion=this._companion(idx);if(this._eligible(idx)&&companion>=0)this._mountCard(companion,body);tile.append(head,body);
 
             if(canArrange&&!state.locked){
               for(const side of ['left','right']){
@@ -502,42 +534,66 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
             }
             rowEl.append(tile);
           }
-          column.append(rowEl);rows[col].push({node:rowEl,span:rowSpan});if(canArrange)this._wireDrop(rowEl,col,row[0]);row=[];used=0;rowSpan=1;
+          column.append(rowEl);rows[col].push({node:rowEl,span:rowSpan,items:[...row]});if(canArrange&&!spanning)this._wireDrop(rowEl,col,row[0]);row=[];used=0;rowSpan=1;
         };
         for(const i of lists[col]){
           const g=this._geometry(i,col);
-          if(g.span>1){flush();row=[i];rowSpan=g.span;flush();continue;}
+          if(g.span>1||this._state(i).locked){flush();row=[i];rowSpan=g.span;flush();continue;}
           if(used+g.width>12)flush();row.push(i);used+=g.width;if(used>=12)flush();
         }
         flush();
-        if(canArrange){const bottom=el('div','em-drop-end','Drop here to place at bottom of column');column.append(bottom);bottoms.push({node:bottom,col});this._wireDrop(bottom,col,null);}
+        if(canArrange){const bottom=el('div','em-drop-end','Drop here to place at bottom of column');column.append(bottom);bottoms.push({node:bottom,col});if(!spanning)this._wireDrop(bottom,col,null);}
       }
-      if(spanning)this._placeRows(columns,rows,bottoms);
+      if(spanning){this._placeRows(columns,rows,bottoms);if(canArrange)this._wireGridDrop(columns);}
       if(this._editing)root.append(el('p','em-hint',`Drag ⠿ to arrange ${this._viewDevice()} cards. Drag either edge to resize or span columns. Device positions and spans are independent. Undo and Redo apply to this tab (up to 40 steps).`));
       this._restoreScroll(scroll);
       this._scrollFrame=requestAnimationFrame(()=>{this._scrollFrame=null;if(this.isConnected)this._restoreScroll(scroll);});
+    }
+    _packRows(entries,count,gap=9){
+      const occupied=Array.from({length:count},()=>[]),result=[];
+      const reserve=(r,y)=>{result.push({...r,y});for(let c=r.col;c<r.col+r.span;c++)occupied[c].push({start:y,end:y+r.height+gap});};
+      const find=(r,min=0)=>{
+        let y=min;
+        for(;;){
+          let next=y;
+          for(let c=r.col;c<r.col+r.span;c++)for(const o of occupied[c])if(y<o.end&&y+r.height+gap>o.start)next=Math.max(next,o.end);
+          if(next===y)return y;y=next;
+        }
+      };
+      for(const r of entries.filter(r=>r.fixed))reserve(r,find(r));
+      for(const r of entries.filter(r=>!r.fixed&&r.pin!=null).sort((a,b)=>a.pin-b.pin))reserve(r,find(r,r.pin));
+      const remaining=entries.filter(r=>!r.fixed&&r.pin==null),floor=Array(count).fill(0);
+      while(remaining.length){
+        const heads=remaining.filter((r,i)=>remaining.findIndex(x=>x.col===r.col)===i);
+        let best=null,y=Infinity;
+        for(const r of heads){const candidate=find(r,floor[r.col]);if(candidate<y){best=r;y=candidate;}}
+        reserve(best,y);floor[best.col]=y+best.height+gap;remaining.splice(remaining.indexOf(best),1);
+      }
+      return {result,heights:occupied.map(list=>Math.max(0,...list.map(o=>o.end)))};
     }
     _placeRows(columns,rows,bottoms){
       const count=rows.length,gap=9;
       const place=()=>{
         if(!columns.isConnected)return;
         const total=columns.clientWidth;if(total<=0)return;
-        const pitch=(total+gap)/count;
-        const heights=Array(count).fill(0),indices=Array(count).fill(0);
+        const pitch=(total+gap)/count,pins=this._pins(),entries=[];
         for(let c=0;c<count;c++){
           const column=columns.children[c];column.style.left=(c*pitch)+'px';column.style.width=Math.max(0,pitch-gap)+'px';
-          for(const r of rows[c]){r.node.style.left='0';r.node.style.width=Math.max(0,r.span*pitch-gap)+'px';}
-        }
-        while(indices.some((n,c)=>n<rows[c].length)){
-          let chosen=-1,best=Infinity;
-          for(let c=0;c<count;c++){
-            const r=rows[c][indices[c]];if(!r)continue;
-            const y=Math.max(...heights.slice(c,c+r.span));
-            if(y<best){best=y;chosen=c;}
+          for(const r of rows[c]){
+            r.node.style.left='0';r.node.style.width=Math.max(0,r.span*pitch-gap)+'px';
+            const i=r.items?.find(i=>this._state(i).locked),locked=i!==undefined,pin=locked?pins[this._meta(i).id]:null;
+            entries.push({...r,col:c,height:r.node.getBoundingClientRect().height,fixed:!r.items,pin:pin&&pin.col===c?pin.y:null,locked,index:i});
           }
-          const r=rows[chosen][indices[chosen]++];r.node.style.top=best+'px';
-          const height=r.node.getBoundingClientRect().height;
-          for(let c=chosen;c<chosen+r.span;c++)heights[c]=best+height+(height>0?gap:0);
+        }
+        const packed=this._packRows(entries,count,gap),heights=packed.heights;
+        for(const r of packed.result){r.node.style.top=r.y+'px';}
+        if(entries.some(r=>r.locked&&r.pin==null)&&this._activeTab()){
+          const tab=this._activeTab(),device=this._viewDevice(),positions={...this._pins()};
+          for(const r of packed.result.filter(r=>r.locked&&r.pin==null)){
+            const id=this._meta(r.index).id,g=this._geometry(r.index,r.col);
+            positions[id]={col:r.col,span:g.span,width:g.width,x:0,y:Math.max(0,Math.round(r.y))};
+          }
+          tab.locked_positions={...tab.locked_positions,[device]:positions};
         }
         for(const {node,col} of bottoms){node.style.left='0';node.style.width=Math.max(0,pitch-gap)+'px';node.style.top=heights[col]+'px';heights[col]+=node.getBoundingClientRect().height+gap;}
         columns.style.height=Math.max(0,...heights.map(h=>h-gap))+'px';
@@ -547,6 +603,32 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       this._placementObserver=new ResizeObserver(schedule);
       this._placementObserver.observe(columns);
       for(const list of rows)for(const {node} of list)this._placementObserver.observe(node);
+    }
+    _wireGridDrop(columns){
+      let marker=null;
+      const clear=()=>{marker?.remove();marker=null;};
+      const locate=e=>{
+        const bounds=columns.getBoundingClientRect(),count=this._columnCount(),pitch=(bounds.width+9)/count;
+        const col=Math.max(0,Math.min(count-1,Math.floor((e.clientX-bounds.left)/pitch)));
+        const rows=[...columns.querySelectorAll('.em-row[data-column][data-before]')].filter(n=>Number(n.dataset.column)===col).sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top);
+        const next=rows.find(n=>n.getBoundingClientRect().top+n.getBoundingClientRect().height/2>e.clientY);
+        const y=next?next.getBoundingClientRect().top-bounds.top:Math.max(0,e.clientY-bounds.top);
+        return {col,before:next?Number(next.dataset.before):null,y,pitch};
+      };
+      columns.addEventListener('dragover',e=>{
+        if(this._drag===null||this._state(this._drag).locked)return;
+        e.preventDefault();e.dataTransfer.dropEffect='move';
+        const p=locate(e);
+        const oldCol=this._columnIds().find(c=>this._ordered(c).includes(this._drag));
+        if(oldCol===undefined){clear();return;}
+        const span=Math.min(this._geometry(this._drag,oldCol).span,this._columnCount()-p.col);
+        if(this._lockedOverlap(this._drag,p.col,span,p.y)){e.dataTransfer.dropEffect='none';clear();return;}
+        if(!marker){marker=el('div','em-resize-preview');columns.append(marker);}
+        Object.assign(marker.style,{left:p.col*p.pitch+'px',top:p.y+'px',width:Math.max(0,p.pitch-9)+'px',height:'6px',padding:'0'});
+      });
+      columns.addEventListener('dragleave',e=>{if(!columns.contains(e.relatedTarget))clear();});
+      columns.addEventListener('drop',e=>{if(this._drag===null){clear();return;}e.preventDefault();const i=this._drag,p=locate(e);this._drag=null;clear();if(i!==p.before&&!this._state(i).locked){const oldCol=this._columnIds().find(c=>this._ordered(c).includes(i));if(oldCol===undefined)return;const span=Math.min(this._geometry(i,oldCol).span,this._columnCount()-p.col);if(this._lockedOverlap(i,p.col,span,p.y)){this._error='A locked card occupies this space.';this._render();return;}this._move(i,p.col,p.before);}});
+      columns.addEventListener('dragend',clear);
     }
     _wireResize(handle,tile,i,col,side,columns){
       handle.addEventListener('pointerdown',event=>{
@@ -596,7 +678,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',up);handle.addEventListener('pointercancel',cancel);handle.addEventListener('lostpointercapture',cancel);
       });
     }
-    _wireDrop(target,col,before){target.addEventListener('dragover',event=>{if(this._drag===null||this._state(this._drag).locked)return;event.preventDefault();event.dataTransfer.dropEffect='move';target.classList.add('em-target');});target.addEventListener('dragleave',()=>target.classList.remove('em-target'));target.addEventListener('drop',event=>{event.preventDefault();target.classList.remove('em-target');const i=this._drag;this._drag=null;if(i===null||i===before||this._state(i).locked)return;this._move(i,col,before);});}
+    _wireDrop(target,col,before){target.addEventListener('dragover',event=>{if(this._drag===null||this._state(this._drag).locked)return;event.preventDefault();event.dataTransfer.dropEffect='move';target.classList.add('em-target');});target.addEventListener('dragleave',()=>target.classList.remove('em-target'));target.addEventListener('drop',event=>{event.preventDefault();event.stopPropagation();target.classList.remove('em-target');const i=this._drag;this._drag=null;if(i===null||i===before||this._state(i).locked)return;this._move(i,col,before);});}
     _move(i,col,before){
       if(!this._editing||!this._canArrange()||this._profileBusy||!this._columnIds().includes(col)||this._state(i).locked)return;
       const device=this._viewDevice(),desktop=device==='desktop',snapshot=this._snapshot();
@@ -605,9 +687,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       const all=previous.map(arr=>arr.filter(index=>index!==i));
       const dest=all[col],pos=before===null?dest.length:dest.indexOf(before);
       dest.splice(pos<0?dest.length:pos,0,i);
-      for(let c=0;c<all.length;c++)for(const locked of previous[c].filter(idx=>this._state(idx).locked)){
-        if(all[c].indexOf(locked)!==previous[c].indexOf(locked))return;
-      }
+      
       if(desktop){
         all.forEach((arr,c)=>arr.forEach((index,order)=>{const m=this._meta(index);this._layout[m.id]={...this._state(index),col:c,order};}));
       }else{
@@ -618,7 +698,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       if(this._record(snapshot)){this._render();this._save();}
     }
     _hideOnCurrentDevice(i){const st=this._state(i),device=this._viewDevice();if(st.locked&&st.lock_device===device)return;const hiddenDevices=st.hidden?DEVICES.filter(d=>d!==device):[...st.hidden_devices];if(!hiddenDevices.includes(device))hiddenDevices.push(device);this._update(i,{hidden:false,hidden_devices:hiddenDevices},device);}
-    _update(i,update,visibilityDevice=this._viewDevice()){if(this._profileBusy||this._state(i).locked&&('width' in update||'col' in update||'order' in update))return;if(this._state(i).locked&&this._state(i).lock_device===visibilityDevice&&('hidden' in update||'hidden_devices' in update))return;const snapshot=this._snapshot();const m=this._meta(i);const next={...this._state(i),...update};if(update.locked===true){const current=visibilityDevice;const all=['desktop','tablet','mobile'];next.hidden_devices=next.hidden?all.filter(d=>d!==current):[...next.hidden_devices];next.hidden=false;next.hidden_devices=next.hidden_devices.filter(d=>d!==current);}if(next.locked&&next.lock_device){next.hidden_devices=next.hidden_devices.filter(d=>d!==next.lock_device);}
+    _update(i,update,visibilityDevice=this._viewDevice()){if(this._profileBusy||this._state(i).locked&&('width' in update||'col' in update||'order' in update))return;if(this._state(i).locked&&this._state(i).lock_device===visibilityDevice&&('hidden' in update||'hidden_devices' in update))return;const snapshot=this._snapshot();const m=this._meta(i);const next={...this._state(i),...update};if(typeof update.locked==='boolean')this._pinCard(i,update.locked);if(update.locked===true){const current=visibilityDevice;const all=['desktop','tablet','mobile'];next.hidden_devices=next.hidden?all.filter(d=>d!==current):[...next.hidden_devices];next.hidden=false;next.hidden_devices=next.hidden_devices.filter(d=>d!==current);}if(next.locked&&next.lock_device){next.hidden_devices=next.hidden_devices.filter(d=>d!==next.lock_device);}
       this._layout[m.id]=next;if(this._record(snapshot)){this._render();this._save();}}
     _migrationSpecs(){
       const specs=[];
@@ -685,7 +765,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
     _exportLayout(){
       if(this._busy||this._profileBusy){this._error='Finish saving the layout before exporting.';this._render();return;}
       const name=this._profiles.find(p=>p.id===this._activeProfile)?.name||'Overview';
-      const data={format:'energy-manager-layout-profile',version:2,name,columns:this._baseColumnCount(),device_columns:this._deviceColumns(),device_layouts:this._deviceLayouts(),cards:this._payload()};
+      const data={format:'energy-manager-layout-profile',version:2,name,columns:this._baseColumnCount(),device_columns:this._deviceColumns(),device_layouts:this._deviceLayouts(),locked_positions:this._activeTab()?.locked_positions||{},cards:this._payload()};
       const blob=new Blob([JSON.stringify(data,null,2)+'\n'],{type:'application/json'});
       const url=URL.createObjectURL(blob);
       const link=el('a');
@@ -707,6 +787,8 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         const device_columns=deviceColumns(data.device_columns,columns);
         if(data.device_layouts!==undefined&&!validDeviceLayouts(data.device_layouts))throw new Error('Invalid device card positions.');
         const device_layouts=data.device_layouts||{};
+        if(data.locked_positions!==undefined&&!this._validPins(data.locked_positions))throw new Error('Invalid locked card positions.');
+        const locked_positions=data.locked_positions||{};
         if(Object.keys(data.cards).length>500)throw new Error('Too many cards in layout file.');
         const known=new Map(this._configs.map((_,i)=>[this._meta(i).id,this._meta(i)]));
         const cards={};let ignored=0;
@@ -730,8 +812,8 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         if(this._profiles.length>=8)throw new Error('Maximum of eight tabs reached.');
         const id='tab-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
         const previous=structuredClone(this._profiles),oldId=this._activeProfile;
-        for(const positions of Object.values(device_layouts))for(const id of Object.keys(positions))if(!Object.hasOwn(cards,id))delete positions[id];
-        this._profiles.push({id,name,columns,device_columns,device_layouts,cards,selected:Object.keys(cards)});
+        for(const positions of [...Object.values(device_layouts),...Object.values(locked_positions)])for(const id of Object.keys(positions))if(!Object.hasOwn(cards,id))delete positions[id];
+        this._profiles.push({id,name,columns,device_columns,device_layouts,locked_positions,cards,selected:Object.keys(cards)});
         this._activeProfile=id;this._layout=structuredClone(cards);this._render();
         try{await this._save();}
         catch(error){

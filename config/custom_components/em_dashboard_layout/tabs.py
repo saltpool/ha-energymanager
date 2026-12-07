@@ -109,6 +109,19 @@ def validate_tabs(tabs: object, *, migration: bool = False) -> list[dict]:
                 col = card["col"]
                 if type(col) is not int or not 0 <= col < columns:
                     raise ValueError("Card column is outside the configured tab")
+        locked_positions = tab.get("locked_positions", {})
+        if not isinstance(locked_positions, dict) or not set(locked_positions) <= {"desktop", "tablet", "mobile"}:
+            raise ValueError("Invalid locked positions")
+        for positions in locked_positions.values():
+            if not isinstance(positions, dict) or len(positions) > 500:
+                raise ValueError("Invalid locked card collection")
+            for card_id, pin in positions.items():
+                if (not isinstance(card_id, str) or not 1 <= len(card_id) <= 120 or
+                        not isinstance(pin, dict) or set(pin) != {"col", "span", "width", "x", "y"} or
+                        any(type(pin[k]) is not int for k in pin) or
+                        not 0 <= pin["col"] < MAX_COLUMNS or not 1 <= pin["span"] <= MAX_COLUMNS or
+                        not 1 <= pin["width"] <= 12 or not 0 <= pin["x"] <= 11 or not 0 <= pin["y"] <= 1000000):
+                    raise ValueError("Invalid locked card position")
         selected = tab.get("selected")
         if selected is not None:
             if (not isinstance(selected, list) or len(selected) > 500 or
@@ -119,7 +132,7 @@ def validate_tabs(tabs: object, *, migration: bool = False) -> list[dict]:
         ids.add(tid)
         result.append({"id": tid, "name": name.strip(), "columns": columns, "cards": cards,
                        "selected": selected, "device_columns": device_columns.copy(),
-                       "device_layouts": device_layouts})
+                       "device_layouts": device_layouts, "locked_positions": locked_positions})
     if "primary" not in ids:
         raise ValueError("Primary tab must be retained")
     return result
