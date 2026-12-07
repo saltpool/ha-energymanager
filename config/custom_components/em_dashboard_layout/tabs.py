@@ -122,6 +122,19 @@ def validate_tabs(tabs: object, *, migration: bool = False) -> list[dict]:
                         not 0 <= pin["col"] < MAX_COLUMNS or not 1 <= pin["span"] <= MAX_COLUMNS or
                         not 1 <= pin["width"] <= 12 or not 0 <= pin["x"] <= 11 or not 0 <= pin["y"] <= 1000000):
                     raise ValueError("Invalid locked card position")
+        fractional_layouts = tab.get("fractional_layouts", {})
+        if not isinstance(fractional_layouts, dict) or not set(fractional_layouts) <= {"desktop", "tablet", "mobile"}:
+            raise ValueError("Invalid fractional layouts")
+        for positions in fractional_layouts.values():
+            if not isinstance(positions, dict) or len(positions) > 500:
+                raise ValueError("Invalid fractional card collection")
+            for card_id, position in positions.items():
+                if (not isinstance(card_id, str) or not 1 <= len(card_id) <= 120 or
+                        not isinstance(position, dict) or set(position) != {"x", "w", "y"} or
+                        any(type(position[k]) is not int for k in position) or
+                        not 0 <= position["x"] < 96 or not 1 <= position["w"] <= 96 or
+                        position["x"] + position["w"] > 96 or not 0 <= position["y"] <= 1000000):
+                    raise ValueError("Invalid fractional card position")
         selected = tab.get("selected")
         if selected is not None:
             if (not isinstance(selected, list) or len(selected) > 500 or
@@ -132,7 +145,7 @@ def validate_tabs(tabs: object, *, migration: bool = False) -> list[dict]:
         ids.add(tid)
         result.append({"id": tid, "name": name.strip(), "columns": columns, "cards": cards,
                        "selected": selected, "device_columns": device_columns.copy(),
-                       "device_layouts": device_layouts, "locked_positions": locked_positions})
+                       "device_layouts": device_layouts, "locked_positions": locked_positions, "fractional_layouts": fractional_layouts})
     if "primary" not in ids:
         raise ValueError("Primary tab must be retained")
     return result
