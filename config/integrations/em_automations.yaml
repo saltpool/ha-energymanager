@@ -1,4 +1,4 @@
-# === ENERGY_MANAGER_AUTOMATIONS_START v1.3.0 ===
+# === ENERGY_MANAGER_AUTOMATIONS_START v2.1.0 ===
 automation:
   - id: "solcast_update"
     alias: Solcast update
@@ -10,6 +10,75 @@ automation:
     actions:
       - action: solcast_solar.update_forecasts
         data: {}
+    mode: single
+  - id: "boost_disable"
+    alias: Turn off boost enabled at midnight
+    description: Ensures input_boolean.boost_enabled is turned off at 00:00:00 daily.
+    triggers:
+      - trigger: time
+        at: "00:00:00"
+    conditions:
+      - condition: state
+        entity_id: input_boolean.boost_enabled
+        state: "on"
+    actions:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.boost_enabled
+    mode: single
+  - id: foxess_connection_lost
+    alias: "FoxESS: Connection Lost"
+    trigger:
+      - platform: template
+        value_template: >-
+          {% set fox = integration_entities('foxess_modbus')
+             | select('match', '^sensor\.')
+             | select('search', '_connection_status$')
+             | list | first | default('', true) %}
+          {{ fox != '' and states(fox) != 'Connected' }}
+        for: "00:05:00"
+    condition:
+      - condition: state
+        entity_id: input_select.inverter_brand
+        state: "foxess"
+    action:
+      - action: persistent_notification.create
+        data:
+          title: "FoxESS Connection Lost"
+          message: "FoxESS Modbus connection unavailable for five minutes."
+          notification_id: foxess_inverter_offline
+    mode: single
+  - id: foxess_connection_restored
+    alias: "FoxESS: Connection Restored"
+    trigger:
+      - platform: template
+        value_template: >-
+          {% set fox = integration_entities('foxess_modbus')
+             | select('match', '^sensor\.')
+             | select('search', '_connection_status$')
+             | list | first | default('', true) %}
+          {{ fox != '' and is_state(fox, 'Connected') }}
+    condition:
+      - condition: state
+        entity_id: input_select.inverter_brand
+        state: "foxess"
+    action:
+      - action: script.foxess_apply_ems_control
+        data:
+          requested_mode: Stop
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.inverter_charge_discharge_mode
+        data:
+          option: Stop
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.inverter_ems_mode
+        data:
+          option: Self-Consumption mode
+      - action: persistent_notification.dismiss
+        data:
+          notification_id: foxess_inverter_offline
     mode: single
   - id: "electricity_5_minute_import_cost_export_price"
     alias: "Electricity: 5 Minute Import Cost & Export Price"
@@ -62,7 +131,24 @@ automation:
                 target:
                   entity_id: input_number.electricity_import_cost_5_minutes
                 data:
-                  value: "{{ import_kwh_5m * states('sensor.grid_buy_price')|float(0) }}"
+                  value: >-
+                    {% set entity = 'input_number.electricity_import_cost_5_minutes' %}
+                    {% set actual = (import_kwh_5m * states('sensor.grid_buy_price')|float(0)) | float(0) %}
+                    {% set previous = states(entity) | float(0) %}
+                    {% set step = state_attr(entity, 'step') | float(0.001) %}
+                    {% set minimum = state_attr(entity, 'min') | float(0) %}
+                    {% set maximum = state_attr(entity, 'max') | float(100000) %}
+                    {% set interval = (now().hour * 60 + now().minute) // 5 %}
+                    {% set direction = 1 if interval % 2 == 0 else -1 %}
+                    {% set preferred = actual + step * direction %}
+                    {% set alternate = actual - step * direction %}
+                    {% if step > 0 and minimum <= preferred <= maximum and (preferred | round(3)) != (previous | round(3)) %}
+                      {{ preferred }}
+                    {% elif step > 0 and minimum <= alternate <= maximum and (alternate | round(3)) != (previous | round(3)) %}
+                      {{ alternate }}
+                    {% else %}
+                      {{ actual }}
+                    {% endif %}
               - service: input_number.set_value
                 target:
                   entity_id: input_number.electricity_import_cost_total
@@ -72,17 +158,68 @@ automation:
                 target:
                   entity_id: input_number.electricity_export_profit_5_minutes
                 data:
-                  value: "{{ export_kwh_5m * states('sensor.grid_sell_price')|float(0) }}"
+                  value: >-
+                    {% set entity = 'input_number.electricity_export_profit_5_minutes' %}
+                    {% set actual = (export_kwh_5m * states('sensor.grid_sell_price')|float(0)) | float(0) %}
+                    {% set previous = states(entity) | float(0) %}
+                    {% set step = state_attr(entity, 'step') | float(0.001) %}
+                    {% set minimum = state_attr(entity, 'min') | float(0) %}
+                    {% set maximum = state_attr(entity, 'max') | float(100000) %}
+                    {% set interval = (now().hour * 60 + now().minute) // 5 %}
+                    {% set direction = 1 if interval % 2 == 0 else -1 %}
+                    {% set preferred = actual + step * direction %}
+                    {% set alternate = actual - step * direction %}
+                    {% if step > 0 and minimum <= preferred <= maximum and (preferred | round(3)) != (previous | round(3)) %}
+                      {{ preferred }}
+                    {% elif step > 0 and minimum <= alternate <= maximum and (alternate | round(3)) != (previous | round(3)) %}
+                      {{ alternate }}
+                    {% else %}
+                      {{ actual }}
+                    {% endif %}
               - service: input_number.set_value
                 target:
                   entity_id: input_number.inverter_import_energy_5_minutes
                 data:
-                  value: "{{ import_kwh_5m }}"
+                  value: >-
+                    {% set entity = 'input_number.inverter_import_energy_5_minutes' %}
+                    {% set actual = (import_kwh_5m) | float(0) %}
+                    {% set previous = states(entity) | float(0) %}
+                    {% set step = state_attr(entity, 'step') | float(0.001) %}
+                    {% set minimum = state_attr(entity, 'min') | float(0) %}
+                    {% set maximum = state_attr(entity, 'max') | float(100000) %}
+                    {% set interval = (now().hour * 60 + now().minute) // 5 %}
+                    {% set direction = 1 if interval % 2 == 0 else -1 %}
+                    {% set preferred = actual + step * direction %}
+                    {% set alternate = actual - step * direction %}
+                    {% if step > 0 and minimum <= preferred <= maximum and (preferred | round(3)) != (previous | round(3)) %}
+                      {{ preferred }}
+                    {% elif step > 0 and minimum <= alternate <= maximum and (alternate | round(3)) != (previous | round(3)) %}
+                      {{ alternate }}
+                    {% else %}
+                      {{ actual }}
+                    {% endif %}
               - service: input_number.set_value
                 target:
                   entity_id: input_number.inverter_export_energy_5_minutes
                 data:
-                  value: "{{ export_kwh_5m }}"
+                  value: >-
+                    {% set entity = 'input_number.inverter_export_energy_5_minutes' %}
+                    {% set actual = (export_kwh_5m) | float(0) %}
+                    {% set previous = states(entity) | float(0) %}
+                    {% set step = state_attr(entity, 'step') | float(0.001) %}
+                    {% set minimum = state_attr(entity, 'min') | float(0) %}
+                    {% set maximum = state_attr(entity, 'max') | float(100000) %}
+                    {% set interval = (now().hour * 60 + now().minute) // 5 %}
+                    {% set direction = 1 if interval % 2 == 0 else -1 %}
+                    {% set preferred = actual + step * direction %}
+                    {% set alternate = actual - step * direction %}
+                    {% if step > 0 and minimum <= preferred <= maximum and (preferred | round(3)) != (previous | round(3)) %}
+                      {{ preferred }}
+                    {% elif step > 0 and minimum <= alternate <= maximum and (alternate | round(3)) != (previous | round(3)) %}
+                      {{ alternate }}
+                    {% else %}
+                      {{ actual }}
+                    {% endif %}
               - service: input_number.set_value
                 target:
                   entity_id: input_number.prev_imported_energy_total
@@ -144,17 +281,68 @@ automation:
                 target:
                   entity_id: input_number.inverter_import_energy_5_minutes
                 data:
-                  value: "{{ import_kwh_5m }}"
+                  value: >-
+                    {% set entity = 'input_number.inverter_import_energy_5_minutes' %}
+                    {% set actual = (import_kwh_5m) | float(0) %}
+                    {% set previous = states(entity) | float(0) %}
+                    {% set step = state_attr(entity, 'step') | float(0.001) %}
+                    {% set minimum = state_attr(entity, 'min') | float(0) %}
+                    {% set maximum = state_attr(entity, 'max') | float(100000) %}
+                    {% set interval = (now().hour * 60 + now().minute) // 5 %}
+                    {% set direction = 1 if interval % 2 == 0 else -1 %}
+                    {% set preferred = actual + step * direction %}
+                    {% set alternate = actual - step * direction %}
+                    {% if step > 0 and minimum <= preferred <= maximum and (preferred | round(3)) != (previous | round(3)) %}
+                      {{ preferred }}
+                    {% elif step > 0 and minimum <= alternate <= maximum and (alternate | round(3)) != (previous | round(3)) %}
+                      {{ alternate }}
+                    {% else %}
+                      {{ actual }}
+                    {% endif %}
               - service: input_number.set_value
                 target:
                   entity_id: input_number.inverter_export_energy_5_minutes
                 data:
-                  value: "{{ export_kwh_5m }}"
+                  value: >-
+                    {% set entity = 'input_number.inverter_export_energy_5_minutes' %}
+                    {% set actual = (export_kwh_5m) | float(0) %}
+                    {% set previous = states(entity) | float(0) %}
+                    {% set step = state_attr(entity, 'step') | float(0.001) %}
+                    {% set minimum = state_attr(entity, 'min') | float(0) %}
+                    {% set maximum = state_attr(entity, 'max') | float(100000) %}
+                    {% set interval = (now().hour * 60 + now().minute) // 5 %}
+                    {% set direction = 1 if interval % 2 == 0 else -1 %}
+                    {% set preferred = actual + step * direction %}
+                    {% set alternate = actual - step * direction %}
+                    {% if step > 0 and minimum <= preferred <= maximum and (preferred | round(3)) != (previous | round(3)) %}
+                      {{ preferred }}
+                    {% elif step > 0 and minimum <= alternate <= maximum and (alternate | round(3)) != (previous | round(3)) %}
+                      {{ alternate }}
+                    {% else %}
+                      {{ actual }}
+                    {% endif %}
               - service: input_number.set_value
                 target:
                   entity_id: input_number.electricity_import_cost_5_minutes
                 data:
-                  value: "{{ import_kwh_5m * (buy_price/100) }}"
+                  value: >-
+                    {% set entity = 'input_number.electricity_import_cost_5_minutes' %}
+                    {% set actual = (import_kwh_5m * (buy_price/100)) | float(0) %}
+                    {% set previous = states(entity) | float(0) %}
+                    {% set step = state_attr(entity, 'step') | float(0.001) %}
+                    {% set minimum = state_attr(entity, 'min') | float(0) %}
+                    {% set maximum = state_attr(entity, 'max') | float(100000) %}
+                    {% set interval = (now().hour * 60 + now().minute) // 5 %}
+                    {% set direction = 1 if interval % 2 == 0 else -1 %}
+                    {% set preferred = actual + step * direction %}
+                    {% set alternate = actual - step * direction %}
+                    {% if step > 0 and minimum <= preferred <= maximum and (preferred | round(3)) != (previous | round(3)) %}
+                      {{ preferred }}
+                    {% elif step > 0 and minimum <= alternate <= maximum and (alternate | round(3)) != (previous | round(3)) %}
+                      {{ alternate }}
+                    {% else %}
+                      {{ actual }}
+                    {% endif %}
               - service: input_number.set_value
                 target:
                   entity_id: input_number.electricity_import_cost_total
@@ -164,7 +352,24 @@ automation:
                 target:
                   entity_id: input_number.electricity_export_profit_5_minutes
                 data:
-                  value: "{{ export_kwh_5m * (sell_price/100) }}"
+                  value: >-
+                    {% set entity = 'input_number.electricity_export_profit_5_minutes' %}
+                    {% set actual = (export_kwh_5m * (sell_price/100)) | float(0) %}
+                    {% set previous = states(entity) | float(0) %}
+                    {% set step = state_attr(entity, 'step') | float(0.001) %}
+                    {% set minimum = state_attr(entity, 'min') | float(0) %}
+                    {% set maximum = state_attr(entity, 'max') | float(100000) %}
+                    {% set interval = (now().hour * 60 + now().minute) // 5 %}
+                    {% set direction = 1 if interval % 2 == 0 else -1 %}
+                    {% set preferred = actual + step * direction %}
+                    {% set alternate = actual - step * direction %}
+                    {% if step > 0 and minimum <= preferred <= maximum and (preferred | round(3)) != (previous | round(3)) %}
+                      {{ preferred }}
+                    {% elif step > 0 and minimum <= alternate <= maximum and (alternate | round(3)) != (previous | round(3)) %}
+                      {{ alternate }}
+                    {% else %}
+                      {{ actual }}
+                    {% endif %}
               - service: input_number.set_value
                 target:
                   entity_id: input_number.prev_imported_energy_total
@@ -249,17 +454,68 @@ automation:
                 target:
                   entity_id: input_number.inverter_import_energy_5_minutes
                 data:
-                  value: "{{ import_kwh_5m }}"
+                  value: >-
+                    {% set entity = 'input_number.inverter_import_energy_5_minutes' %}
+                    {% set actual = (import_kwh_5m) | float(0) %}
+                    {% set previous = states(entity) | float(0) %}
+                    {% set step = state_attr(entity, 'step') | float(0.001) %}
+                    {% set minimum = state_attr(entity, 'min') | float(0) %}
+                    {% set maximum = state_attr(entity, 'max') | float(100000) %}
+                    {% set interval = (now().hour * 60 + now().minute) // 5 %}
+                    {% set direction = 1 if interval % 2 == 0 else -1 %}
+                    {% set preferred = actual + step * direction %}
+                    {% set alternate = actual - step * direction %}
+                    {% if step > 0 and minimum <= preferred <= maximum and (preferred | round(3)) != (previous | round(3)) %}
+                      {{ preferred }}
+                    {% elif step > 0 and minimum <= alternate <= maximum and (alternate | round(3)) != (previous | round(3)) %}
+                      {{ alternate }}
+                    {% else %}
+                      {{ actual }}
+                    {% endif %}
               - service: input_number.set_value
                 target:
                   entity_id: input_number.inverter_export_energy_5_minutes
                 data:
-                  value: "{{ export_kwh_5m }}"
+                  value: >-
+                    {% set entity = 'input_number.inverter_export_energy_5_minutes' %}
+                    {% set actual = (export_kwh_5m) | float(0) %}
+                    {% set previous = states(entity) | float(0) %}
+                    {% set step = state_attr(entity, 'step') | float(0.001) %}
+                    {% set minimum = state_attr(entity, 'min') | float(0) %}
+                    {% set maximum = state_attr(entity, 'max') | float(100000) %}
+                    {% set interval = (now().hour * 60 + now().minute) // 5 %}
+                    {% set direction = 1 if interval % 2 == 0 else -1 %}
+                    {% set preferred = actual + step * direction %}
+                    {% set alternate = actual - step * direction %}
+                    {% if step > 0 and minimum <= preferred <= maximum and (preferred | round(3)) != (previous | round(3)) %}
+                      {{ preferred }}
+                    {% elif step > 0 and minimum <= alternate <= maximum and (alternate | round(3)) != (previous | round(3)) %}
+                      {{ alternate }}
+                    {% else %}
+                      {{ actual }}
+                    {% endif %}
               - service: input_number.set_value
                 target:
                   entity_id: input_number.electricity_import_cost_5_minutes
                 data:
-                  value: "{{ import_kwh_5m * buy_price / 100}}"
+                  value: >-
+                    {% set entity = 'input_number.electricity_import_cost_5_minutes' %}
+                    {% set actual = (import_kwh_5m * buy_price / 100) | float(0) %}
+                    {% set previous = states(entity) | float(0) %}
+                    {% set step = state_attr(entity, 'step') | float(0.001) %}
+                    {% set minimum = state_attr(entity, 'min') | float(0) %}
+                    {% set maximum = state_attr(entity, 'max') | float(100000) %}
+                    {% set interval = (now().hour * 60 + now().minute) // 5 %}
+                    {% set direction = 1 if interval % 2 == 0 else -1 %}
+                    {% set preferred = actual + step * direction %}
+                    {% set alternate = actual - step * direction %}
+                    {% if step > 0 and minimum <= preferred <= maximum and (preferred | round(3)) != (previous | round(3)) %}
+                      {{ preferred }}
+                    {% elif step > 0 and minimum <= alternate <= maximum and (alternate | round(3)) != (previous | round(3)) %}
+                      {{ alternate }}
+                    {% else %}
+                      {{ actual }}
+                    {% endif %}
               - service: input_number.set_value
                 target:
                   entity_id: input_number.electricity_import_cost_total
@@ -269,7 +525,24 @@ automation:
                 target:
                   entity_id: input_number.electricity_export_profit_5_minutes
                 data:
-                  value: "{{ export_kwh_5m * sell_price / 100}}"
+                  value: >-
+                    {% set entity = 'input_number.electricity_export_profit_5_minutes' %}
+                    {% set actual = (export_kwh_5m * sell_price / 100) | float(0) %}
+                    {% set previous = states(entity) | float(0) %}
+                    {% set step = state_attr(entity, 'step') | float(0.001) %}
+                    {% set minimum = state_attr(entity, 'min') | float(0) %}
+                    {% set maximum = state_attr(entity, 'max') | float(100000) %}
+                    {% set interval = (now().hour * 60 + now().minute) // 5 %}
+                    {% set direction = 1 if interval % 2 == 0 else -1 %}
+                    {% set preferred = actual + step * direction %}
+                    {% set alternate = actual - step * direction %}
+                    {% if step > 0 and minimum <= preferred <= maximum and (preferred | round(3)) != (previous | round(3)) %}
+                      {{ preferred }}
+                    {% elif step > 0 and minimum <= alternate <= maximum and (alternate | round(3)) != (previous | round(3)) %}
+                      {{ alternate }}
+                    {% else %}
+                      {{ actual }}
+                    {% endif %}
               - service: input_number.set_value
                 target:
                   entity_id: input_number.prev_imported_energy_total
@@ -563,17 +836,68 @@ automation:
                 target:
                   entity_id: input_number.inverter_import_energy_5_minutes
                 data:
-                  value: "{{ import_kwh_5m }}"
+                  value: >-
+                    {% set entity = 'input_number.inverter_import_energy_5_minutes' %}
+                    {% set actual = (import_kwh_5m) | float(0) %}
+                    {% set previous = states(entity) | float(0) %}
+                    {% set step = state_attr(entity, 'step') | float(0.001) %}
+                    {% set minimum = state_attr(entity, 'min') | float(0) %}
+                    {% set maximum = state_attr(entity, 'max') | float(100000) %}
+                    {% set interval = (now().hour * 60 + now().minute) // 5 %}
+                    {% set direction = 1 if interval % 2 == 0 else -1 %}
+                    {% set preferred = actual + step * direction %}
+                    {% set alternate = actual - step * direction %}
+                    {% if step > 0 and minimum <= preferred <= maximum and (preferred | round(3)) != (previous | round(3)) %}
+                      {{ preferred }}
+                    {% elif step > 0 and minimum <= alternate <= maximum and (alternate | round(3)) != (previous | round(3)) %}
+                      {{ alternate }}
+                    {% else %}
+                      {{ actual }}
+                    {% endif %}
               - service: input_number.set_value
                 target:
                   entity_id: input_number.inverter_export_energy_5_minutes
                 data:
-                  value: "{{ export_kwh_5m }}"
+                  value: >-
+                    {% set entity = 'input_number.inverter_export_energy_5_minutes' %}
+                    {% set actual = (export_kwh_5m) | float(0) %}
+                    {% set previous = states(entity) | float(0) %}
+                    {% set step = state_attr(entity, 'step') | float(0.001) %}
+                    {% set minimum = state_attr(entity, 'min') | float(0) %}
+                    {% set maximum = state_attr(entity, 'max') | float(100000) %}
+                    {% set interval = (now().hour * 60 + now().minute) // 5 %}
+                    {% set direction = 1 if interval % 2 == 0 else -1 %}
+                    {% set preferred = actual + step * direction %}
+                    {% set alternate = actual - step * direction %}
+                    {% if step > 0 and minimum <= preferred <= maximum and (preferred | round(3)) != (previous | round(3)) %}
+                      {{ preferred }}
+                    {% elif step > 0 and minimum <= alternate <= maximum and (alternate | round(3)) != (previous | round(3)) %}
+                      {{ alternate }}
+                    {% else %}
+                      {{ actual }}
+                    {% endif %}
               - service: input_number.set_value
                 target:
                   entity_id: input_number.electricity_import_cost_5_minutes
                 data:
-                  value: "{{ import_kwh_5m * (buy_price) }}"
+                  value: >-
+                    {% set entity = 'input_number.electricity_import_cost_5_minutes' %}
+                    {% set actual = (import_kwh_5m * (buy_price)) | float(0) %}
+                    {% set previous = states(entity) | float(0) %}
+                    {% set step = state_attr(entity, 'step') | float(0.001) %}
+                    {% set minimum = state_attr(entity, 'min') | float(0) %}
+                    {% set maximum = state_attr(entity, 'max') | float(100000) %}
+                    {% set interval = (now().hour * 60 + now().minute) // 5 %}
+                    {% set direction = 1 if interval % 2 == 0 else -1 %}
+                    {% set preferred = actual + step * direction %}
+                    {% set alternate = actual - step * direction %}
+                    {% if step > 0 and minimum <= preferred <= maximum and (preferred | round(3)) != (previous | round(3)) %}
+                      {{ preferred }}
+                    {% elif step > 0 and minimum <= alternate <= maximum and (alternate | round(3)) != (previous | round(3)) %}
+                      {{ alternate }}
+                    {% else %}
+                      {{ actual }}
+                    {% endif %}
               - service: input_number.set_value
                 target:
                   entity_id: input_number.electricity_import_cost_total
@@ -584,7 +908,24 @@ automation:
                 target:
                   entity_id: input_number.electricity_export_profit_5_minutes
                 data:
-                  value: "{{ export_kwh_5m * (sell_price) }}"
+                  value: >-
+                    {% set entity = 'input_number.electricity_export_profit_5_minutes' %}
+                    {% set actual = (export_kwh_5m * (sell_price)) | float(0) %}
+                    {% set previous = states(entity) | float(0) %}
+                    {% set step = state_attr(entity, 'step') | float(0.001) %}
+                    {% set minimum = state_attr(entity, 'min') | float(0) %}
+                    {% set maximum = state_attr(entity, 'max') | float(100000) %}
+                    {% set interval = (now().hour * 60 + now().minute) // 5 %}
+                    {% set direction = 1 if interval % 2 == 0 else -1 %}
+                    {% set preferred = actual + step * direction %}
+                    {% set alternate = actual - step * direction %}
+                    {% if step > 0 and minimum <= preferred <= maximum and (preferred | round(3)) != (previous | round(3)) %}
+                      {{ preferred }}
+                    {% elif step > 0 and minimum <= alternate <= maximum and (alternate | round(3)) != (previous | round(3)) %}
+                      {{ alternate }}
+                    {% else %}
+                      {{ actual }}
+                    {% endif %}
               - service: input_number.set_value
                 target:
                   entity_id: input_number.prev_imported_energy_total
@@ -968,9 +1309,9 @@ automation:
               - unavailable
               - unknown
       - condition: template
-        value_template: "{{ states('input_select.inverter_brand') in ['sungrow', 'sigenergy', 'alphaess', 'goodwe', 'goodwe_et', 'fronius', 'solaredege'] }}"
+        value_template: "{{ states('input_select.inverter_brand') in ['sungrow', 'sigenergy', 'alphaess', 'goodwe', 'goodwe_et', 'goodwe_int', 'foxess', 'fronius', 'solaredge'] }}"
     action:
-      - delay: "00:00:10" # Wait for modbus to initialize
+      - delay: "00:00:10"
       - choose:
           - conditions:
               - condition: template
@@ -1090,6 +1431,90 @@ automation:
                   entity_id: input_number.inverter_max_soc
                 data:
                   value: "{{ states('sensor.alphaess_charge_cut_soc') | float(0) }}"
+          - conditions:
+              - condition: template
+                value_template: "{{ is_state('input_select.inverter_brand', 'goodwe_int') }}"
+            sequence:
+              - wait_template: >-
+                  {{ has_value('select.goodwe_inverter_operation_mode')
+                     and has_value('select.goodwe_ems_mode') }}
+                timeout: "00:01:00"
+                continue_on_timeout: false
+              - action: script.set_inverter_charge_discharge_mode
+                data:
+                  option: "Stop"
+              - action: input_select.select_option
+                target:
+                  entity_id: input_select.inverter_charge_discharge_mode
+                data:
+                  option: "Stop"
+              - action: input_select.select_option
+                target:
+                  entity_id: input_select.inverter_ems_mode
+                data:
+                  option: "Self-Consumption mode"
+          - conditions:
+              - condition: template
+                value_template: "{{ is_state('input_select.inverter_brand', 'foxess') }}"
+            sequence:
+              - wait_template: >-
+                  {{ integration_entities('foxess_modbus') | select('match', '^select\.')
+                     | select('search', '_work_mode$') | list | count > 0 }}
+                timeout: "00:01:00"
+                continue_on_timeout: false
+              - action: script.set_inverter_charge_discharge_mode
+                data:
+                  option: "Stop"
+              - action: input_select.select_option
+                target:
+                  entity_id: input_select.inverter_charge_discharge_mode
+                data:
+                  option: "Stop"
+              - action: input_select.select_option
+                target:
+                  entity_id: input_select.inverter_ems_mode
+                data:
+                  option: "Self-Consumption mode"
+              - variables:
+                  fox_min_soc_entity: >-
+                    {{ integration_entities('foxess_modbus') | select('match', '^number\.')
+                       | select('search', '_min_soc$') | list | first | default('', true) }}
+                  fox_max_soc_entity: >-
+                    {{ integration_entities('foxess_modbus') | select('match', '^number\.')
+                       | select('search', '_max_soc$') | list | first | default('', true) }}
+                  fox_export_limit_entity: >-
+                    {{ integration_entities('foxess_modbus') | select('match', '^number\.')
+                       | select('search', '_export_power_limit$') | list | first | default('', true) }}
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ fox_min_soc_entity != '' and has_value(fox_min_soc_entity) }}
+                then:
+                  - action: input_number.set_value
+                    target:
+                      entity_id: input_number.inverter_min_soc
+                    data:
+                      value: "{{ states(fox_min_soc_entity) | float }}"
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ fox_max_soc_entity != '' and has_value(fox_max_soc_entity) }}
+                then:
+                  - action: input_number.set_value
+                    target:
+                      entity_id: input_number.inverter_max_soc
+                    data:
+                      value: "{{ states(fox_max_soc_entity) | float }}"
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ fox_export_limit_entity != '' and has_value(fox_export_limit_entity) }}
+                then:
+                  - action: input_number.set_value
+                    target:
+                      entity_id: input_number.inverter_export_power_limit_input
+                    data:
+                      value: "{{ states(fox_export_limit_entity) | float }}"
           - conditions:
               - condition: template
                 value_template: "{{ states('input_select.inverter_brand') == 'fronius' }}"
@@ -1343,7 +1768,7 @@ automation:
         event: start
     condition:
       - condition: template
-        value_template: "{{ states('input_text.saved_inverter_brand') in ['sungrow', 'sigenergy', 'alphaess','goodwe', 'goodwe_et', 'fronius', 'solaredge'] }}"
+        value_template: "{{ states('input_text.saved_inverter_brand') in ['sungrow', 'sigenergy', 'alphaess','goodwe', 'goodwe_et', 'goodwe_int', 'foxess', 'fronius', 'solaredge'] }}"
     action:
       - delay: "00:00:05"
       - service: input_select.select_option
@@ -1614,17 +2039,63 @@ automation:
           service: trigger
           service_data:
             entity_id: automation.energy_manager_perform_update
-    condition:
-      - condition: state
-        entity_id: input_boolean.energy_manager_update_available
-        state: "on"
     action:
+      - service: shell_command.check_energy_manager_updates
+        response_variable: update_check_result
+        continue_on_error: true
+      - service: shell_command.em_read_update_status
+        response_variable: status_result
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: "{{ status_result.stdout | trim == 'update_available' }}"
+            sequence:
+              - service: persistent_notification.create
+                data:
+                  title: "Energy Manager Update Starting"
+                  message: "Energy Manager update is starting. Please do not restart Home Assistant during this process."
+                  notification_id: "em_update_starting"
+              - service: shell_command.perform_energy_manager_update
+          - conditions:
+              - condition: template
+                value_template: "{{ status_result.stdout | trim == 'no_updates' }}"
+            sequence:
+              - service: input_boolean.turn_off
+                target:
+                  entity_id: input_boolean.energy_manager_update_available
+              - service: persistent_notification.create
+                data:
+                  title: "✅ Energy Manager Up to Date"
+                  message: "Your Energy Manager is currently up to date."
+                  notification_id: "em_update_result"
+        default:
+          - service: persistent_notification.create
+            data:
+              title: "❌ Energy Manager Update Check Failed"
+              message: "Unable to check the current version. Please check the logs."
+              notification_id: "em_update_result"
+    mode: single
+  - id: energy_manager_update_failed_notification
+    alias: "Energy Manager - Update Failed Notification"
+    description: "Notify users when an Energy Manager update fails"
+    trigger:
+      - platform: state
+        entity_id: sensor.energy_manager_update_result
+        to: "error"
+    action:
+      - action: persistent_notification.dismiss
+        data:
+          notification_id: em_updating
       - service: persistent_notification.create
         data:
-          title: "Update Starting"
-          message: "Energy Manager update is starting. Please do not restart Home Assistant during this process."
-          notification_id: "em_update_starting"
-      - service: shell_command.perform_energy_manager_update
+          title: "❌ Energy Manager Update Failed"
+          message: >
+            The Energy Manager update was unsuccessful.
+
+            {{ state_attr('sensor.energy_manager_update_result', 'detail') }}
+
+            Home Assistant has not been rebooted.
+          notification_id: em_update_result
     mode: single
   - id: generate_ssh_key_shell
     alias: "Generate SSH Key (Shell)"

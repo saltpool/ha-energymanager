@@ -1,4 +1,4 @@
-# === ENERGY_MANAGER_UI_START v1.3.0 ===
+# === ENERGY_MANAGER_UI_START v2.1.0 ===
 
 lovelace:
   dashboards:
@@ -26,6 +26,12 @@ lovelace:
       icon: mdi:car-electric
       show_in_sidebar: true
       filename: dashboards/energy_manager_ev.yaml
+    energy-scheduler:
+      mode: yaml
+      title: "Load Scheduler"
+      icon: mdi:calendar-clock
+      show_in_sidebar: true
+      filename: dashboards/energy_manager_scheduler.yaml    
     grafana-energy:
       mode: yaml
       title: Grafana
@@ -57,6 +63,7 @@ recorder:
       - input_text.ev_reason_code
       - input_text.ev_reason_text
       - sensor.battery_calculation_engine
+      - sensor.energy_manager_changelog
       - sensor.energy_manager_plan
       - sensor.energy_manager_motd
       - sensor.energy_manager_general
@@ -66,5 +73,9 @@ recorder:
       - automation_triggered
       - call_service
       - script_started
+
+em_dashboard_layout:
+em_flexible_load_scheduler: {}
+
 # === ENERGY_MANAGER_UI_END ===
 

@@ -1,4 +1,4 @@
-# === ENERGY_MANAGER_TEMPLATES_START v1.3.0 ===
+# === ENERGY_MANAGER_TEMPLATES_START v2.1.0 ===
 template:
   - sensor:
       - name: "inverter_device_type"
@@ -8,6 +8,9 @@ template:
             {{ not is_state('sensor.sungrow_device_type_code', 'unavailable') }}
           {% elif brand == 'sigenergy' %}
             {{ states('sensor.sigenergy_device_type_code') not in ['unavailable', 'unknown', 'none'] }}
+          {% elif brand == 'foxess' %}
+            {% set fox = integration_entities('foxess_modbus') | select('match', '^sensor\.') | select('search', '_connection_status$') | list | first | default('', true) %}
+            {{ has_value(fox) and is_state(fox, 'Connected') }}
           {% elif brand == 'fronius' %}
             {{ not is_state('sensor.fronius_inverter_model', 'unavailable') }}
           {% elif brand == 'solaredge' %}
@@ -104,6 +107,8 @@ template:
             {{ states('sensor.sigenergy_device_type_code') }}
           {% elif brand == 'alphaess' %}
             Not supported
+          {% elif brand == 'foxess' %}
+            FoxESS (Modbus integration)
           {% elif brand == 'fronius' %}
             {{ states('sensor.fronius_inverter_model') }}
           {% elif brand == 'solaredge' %}
@@ -127,6 +132,9 @@ template:
               or
               states('sensor.on_grid_mode') not in ['unknown', 'unavailable']
             }}
+          {% elif brand == 'foxess' %}
+            {% set fox = integration_entities('foxess_modbus') | select('match', '^select\.') | select('search', '_work_mode$') | list | first | default('', true) %}
+            {{ has_value(fox) }}
           {% elif brand == 'fronius' %}
             {{ not is_state('sensor.fronius_system_state', 'unavailable') }}
           {% elif brand == 'solaredge' %}
@@ -190,6 +198,10 @@ template:
               if states('sensor.goodwe_on_grid_mode') not in ['unknown','unavailable']
               else states('sensor.on_grid_mode')
             }}
+          {% elif brand == 'foxess' %}
+            {% set fox = integration_entities('foxess_modbus') | select('match', '^select\.') | select('search', '_work_mode$') | list | first | default('', true) %}
+            {% set mode = states(fox) %}
+            {{ 'Self-Consumption mode' if mode == 'Self Use' else 'Forced Mode' if mode in ['Force Charge', 'Force Discharge'] else mode }}
           {% elif brand == 'fronius' %}
             {% set mode = states('sensor.fronius_system_state') | int(default=0) %}
             {% if mode == 1 %}
@@ -248,6 +260,9 @@ template:
               or
               states('sensor.on_grid_mode') not in 'unavailable'
             }}
+          {% elif brand == 'foxess' %}
+            {% set fox = integration_entities('foxess_modbus') | select('match', '^sensor\.') | select('search', '_connection_status$') | list | first | default('', true) %}
+            {{ fox != '' }}
           {% elif brand == 'fronius' %}
             {{ not is_state('sensor.fronius_inverter_work_mode', 'unavailable') }}
           {% elif brand == 'solaredge' %}
@@ -322,6 +337,9 @@ template:
               if states('sensor.goodwe_on_grid_mode') not in ['unknown','unavailable']
               else states('sensor.on_grid_mode')
             }}
+          {% elif brand == 'foxess' %}
+            {% set fox = integration_entities('foxess_modbus') | select('match', '^sensor\.') | select('search', '_connection_status$') | list | first | default('', true) %}
+            {{ 'Connected' if is_state(fox, 'Connected') else 'Disconnected' }}
           {% elif brand == 'fronius' %}
             {% set state_code = states('sensor.fronius_inverter_work_mode') | int(default=0) %}
             {% if state_code == 1 %}
@@ -395,6 +413,9 @@ template:
           goodwe_et_active: >
             {{ is_state('input_select.inverter_brand', 'goodwe_et') and
                 is_state('input_boolean.restart_required', 'off') }}
+          foxess_active: >
+            {{ is_state('input_select.inverter_brand', 'foxess') and
+                is_state('input_boolean.restart_required', 'off') }}
           fronius_active: >
             {{ is_state('input_select.inverter_brand', 'fronius') and
                 is_state('input_boolean.restart_required', 'off') }}
@@ -423,6 +444,9 @@ template:
               or
               states('sensor.operation_mode_code') not in ['unknown', 'unavailable']
             }}
+          {% elif brand == 'foxess' %}
+            {% set fox = integration_entities('foxess_modbus') | select('match', '^select\.') | select('search', '_work_mode$') | list | first | default('', true) %}
+            {{ has_value(fox) }}
           {% elif brand == 'fronius' %}
             {{ not is_state('sensor.fronius_ems_mode', 'unavailable')}}
           {% elif brand == 'solaredge' %}
@@ -496,6 +520,10 @@ template:
             {% else %}
               Debug: {{ state }}
             {% endif %}
+          {% elif brand == 'foxess' %}
+            {% set fox = integration_entities('foxess_modbus') | select('match', '^select\.') | select('search', '_work_mode$') | list | first | default('', true) %}
+            {% set mode = states(fox) %}
+            {{ 'Forced charge' if mode == 'Force Charge' else 'Forced discharge' if mode == 'Force Discharge' else 'Stop (default)' }}
           {% elif brand == 'fronius' %}
             {% set state = states('sensor.fronius_ems_mode') | int(default=0) %}
             {% if state == 1 %}
@@ -693,7 +721,7 @@ template:
         unit_of_measurement: "C/day"
         state_class: measurement
         state: >
-          {% set charge = states("sensor.total_battery_charge") | float(0) %}
+          {% set charge = states("sensor.inverter_total_battery_charge") | float(0) %}
           {% set age = states("sensor.battery_age_days") | float(1) %}
           {% set capacity = states("input_number.battery_capacity") | float(19.2) %}
           {% if charge > 0 and age > 0 and capacity > 0 %}
@@ -940,6 +968,7 @@ template:
             Battery Runtime
           {% endif %}
         unique_id: battery_hours_remaining
+        default_entity_id: sensor.battery_hours_remaining
         state: >
           {% set calc = states('sensor.battery_calculation_engine') %}
           {% set hours = state_attr('sensor.battery_calculation_engine', 'hours_total') | float(0) %}
@@ -985,6 +1014,7 @@ template:
             Battery State
           {% endif %}
         unique_id: battery_completion_time
+        default_entity_id: sensor.battery_completion_time
         icon: mdi:clock-outline
         state: >
           {% set calc = states('sensor.battery_calculation_engine') %}
@@ -1077,6 +1107,26 @@ template:
             {{ val }}
           {% endif %}
         unique_id: export_formatted
+      - name: import_formatted_monthly
+        state: >
+          {% set val = states('sensor.electricity_import_cost_monthly_influx') %}
+          {% if val not in ['unknown', 'unavailable'] %}
+            {% set price = val.replace(' $', '') | float(0) %}
+            {{ '$%.2f' | format(price) }}
+          {% else %}
+            {{ val }}
+          {% endif %}
+        unique_id: import_formatted_monthly
+      - name: export_formatted_monthly
+        state: >
+          {% set val = states('sensor.electricity_export_profit_monthly_influx') %}
+          {% if val not in ['unknown', 'unavailable'] %}
+            {% set price = val.replace(' $', '') | float(0) %}
+            {{ '$%.2f' | format(price) }}
+          {% else %}
+            {{ val }}
+          {% endif %}
+        unique_id: export_formatted_monthly
       - name: "Grid Energy Net Daily Cost"
         unique_id: grid_energy_net_daily_cost
         unit_of_measurement: "$"
@@ -1089,6 +1139,18 @@ template:
               states('sensor.electricity_import_cost_daily_influx') | float(0)
             )
           }}
+      - name: "Grid Energy Net Monthly Cost"
+        unique_id: grid_energy_net_monthly_cost
+        unit_of_measurement: "$"
+        device_class: monetary
+        state: >
+          {{
+            (
+              states('sensor.electricity_export_profit_monthly_influx') | float(0)
+              -
+              states('sensor.electricity_import_cost_monthly_influx') | float(0)
+            )
+          }}
       - name: net_formatted
         state: >
           {% set val = states('sensor.grid_energy_net_daily_cost') %}
@@ -1099,6 +1161,16 @@ template:
             {{ val }}
           {% endif %}
         unique_id: net_formatted
+      - name: net_formatted_monthly
+        state: >
+          {% set val = states('sensor.grid_energy_net_monthly_cost') %}
+          {% if val not in ['unknown', 'unavailable'] %}
+            {% set price = val.replace(' $', '') | float(0) %}
+            {{ '$%.2f' | format(price) }}
+          {% else %}
+            {{ val }}
+          {% endif %}
+        unique_id: net_formatted_monthly
       - name: House Power From PV
         unique_id: house_power_from_pv
         unit_of_measurement: W
@@ -1241,6 +1313,10 @@ template:
             {% elif state == 'Eco discharge mode' %}Forced Discharge
             {% else %}Unknown
             {% endif %}
+          {% elif brand == 'foxess' %}
+            {% set fox = integration_entities('foxess_modbus') | select('match', '^select\.') | select('search', '_work_mode$') | list | first | default('', true) %}
+            {% set mode = states(fox) %}
+            {{ 'Force Charge' if mode == 'Force Charge' else 'Force Discharge' if mode == 'Force Discharge' else 'Self Consumption' if mode == 'Self Use' else 'Unknown' }}
           {% elif brand == 'fronius' %}
             {% set storage_mode = states('sensor.fronius_ems_mode') | int(default=0) %}
             {% if storage_mode == 0 %}Self Consumption
@@ -1307,6 +1383,12 @@ template:
           {{ is_state('input_select.inverter_brand', 'goodwe_et') and
               is_state('input_boolean.restart_required', 'off') }}
         icon: mdi:solar-power
+      - name: "FoxESS Active"
+        unique_id: foxess_active
+        state: >
+          {{ is_state('input_select.inverter_brand', 'foxess') and
+              is_state('input_boolean.restart_required', 'off') }}
+        icon: mdi:solar-power
       - name: "Fronius Active"
         unique_id: fronius_active
         state: >
@@ -1350,6 +1432,16 @@ template:
                 + additional
               ) > 10
             }}
+          {% elif brand == 'foxess' %}
+            {% set fox = integration_entities('foxess_modbus') | select('match', '^sensor\.') | select('search', '_pv_power_now$') | list | first | default('', true) %}
+            {% set strings = integration_entities('foxess_modbus') | select('match', '^sensor\.') | select('search', '_pv[1-6]_power$') | list %}
+            {% set ns = namespace(power=0) %}
+            {% if has_value(fox) %}
+              {% set ns.power = states(fox) | float(0) %}
+            {% else %}
+              {% for e in strings %}{% if has_value(e) %}{% set ns.power = ns.power + states(e) | float(0) %}{% endif %}{% endfor %}
+            {% endif %}
+            {{ ((ns.power * 1000) + additional) > 10 }}
           {% elif brand == 'fronius' %}
               {% set pv1 = states('sensor.fronius_pv1_power_raw') | float(0) %}
               {% set pv2 = states('sensor.fronius_pv2_power_raw') | float(0) %}
@@ -1379,6 +1471,12 @@ template:
               or states('sensor.goodwe_pv_power') not in ['unknown', 'unavailable', 'none']
               or states('sensor.pv_power') not in ['unknown', 'unavailable', 'none']
             }}
+          {% elif brand == 'foxess' %}
+            {% set fox = integration_entities('foxess_modbus') | select('match', '^sensor\.') | select('search', '_pv_power_now$') | list | first | default('', true) %}
+            {% set strings = integration_entities('foxess_modbus') | select('match', '^sensor\.') | select('search', '_pv[1-6]_power$') | list %}
+            {% set ns = namespace(found=false) %}
+            {% for e in strings %}{% if has_value(e) %}{% set ns.found = true %}{% endif %}{% endfor %}
+            {{ add_ok or has_value(fox) or ns.found }}
           {% elif brand == 'fronius' %}
             {{ add_ok or (states('sensor.fronius_pv1_power_raw') not in ['unavailable', 'unknown', 'none']) }}
           {% elif brand == 'solaredge' %}
@@ -1391,46 +1489,61 @@ template:
         unique_id: battery_charging
         state: >-
           {% set brand = states('input_select.inverter_brand') %}
+          {% set additional = states('sensor.additional_battery_power') | float(0) %}
           {% if brand == 'sungrow' %}
-            {{ (states('sensor.sungrow_power_flow_status') | int(0) | bitwise_and(2)) > 0 }}
+            {{ (states('sensor.sungrow_power_flow_status') | int(0) | bitwise_and(2)) > 0 or additional < -10 }}
           {% elif brand == 'sigenergy' %}
-            {{ states('sensor.sigenergy_battery_power') | float(0) > 10 }}
+            {{ states('sensor.sigenergy_battery_power') | float(0) > 10 or additional < -10 }}
           {% elif brand == 'alphaess' %}
-            {{ states('sensor.alphaess_battery_power') | float(0) < -10 }}
+            {{ states('sensor.alphaess_battery_power') | float(0) < -10 or additional < -10 }}
           {% elif brand.startswith('goodwe') %}
             {{
               (
                 states('sensor.goodwe_battery_power')
                 if states('sensor.goodwe_battery_power') not in ['unknown','unavailable']
                 else states('sensor.battery_power')
-              ) | float(0) < -10
+              ) | float(0) < -10 or additional < -10
             }}
+          {% elif brand == 'foxess' %}
+            {% set fox = integration_entities('foxess_modbus') | select('match', '^sensor\.') | select('search', '_invbatpower(_[12])?$') | list %}
+            {% set total = fox | select('search', '_invbatpower$') | list %}
+            {% set values = total if total | count else fox %}
+            {% set ns = namespace(total=0) %}
+            {% for e in values %}{% if has_value(e) %}{% set ns.total = ns.total + states(e) | float(0) %}{% endif %}{% endfor %}
+            {{ ns.total < -0.01 or additional < -10 }}
           {% elif brand == 'fronius' %}
-            {{ states('sensor.fronius_battery_charge_power') | float(0) > 10 }}
+            {{ states('sensor.fronius_battery_charge_power') | float(0) > 10 or additional < -10 }}
           {% elif brand == 'solaredge' %}
-            {{ states('sensor.solaredge_battery_power') | float(0) > 10 }}
+            {{ states('sensor.solaredge_battery_power') | float(0) > 10 or additional < -10 }}
           {% else %}
             false
           {% endif %}
         device_class: power
         availability: >
           {% set brand = states('input_select.inverter_brand') %}
+          {% set additional_ok = has_value('sensor.additional_battery_power') %}
           {% if brand == 'sungrow' %}
-            {{ states('sensor.sungrow_power_flow_status') not in ['unavailable', 'unknown', 'none'] }}
+            {{ states('sensor.sungrow_power_flow_status') not in ['unavailable', 'unknown', 'none'] or additional_ok }}
           {% elif brand == 'sigenergy' %}
-            {{ states('sensor.sigenergy_battery_power') not in ['unavailable', 'unknown', 'none'] }}
+            {{ states('sensor.sigenergy_battery_power') not in ['unavailable', 'unknown', 'none'] or additional_ok }}
           {% elif brand == 'alphaess' %}
-            {{ states('sensor.alphaess_battery_power') not in ['unavailable', 'unknown', 'none'] }}
+            {{ states('sensor.alphaess_battery_power') not in ['unavailable', 'unknown', 'none'] or additional_ok }}
           {% elif brand.startswith('goodwe') %}
             {{ 
               states('sensor.goodwe_battery_power') not in ['unknown', 'unavailable', 'none']
               or
               states('sensor.battery_power') not in ['unknown', 'unavailable', 'none']
+              or additional_ok
             }}
+          {% elif brand == 'foxess' %}
+            {% set fox = integration_entities('foxess_modbus') | select('match', '^sensor\.') | select('search', '_invbatpower(_[12])?$') | list %}
+            {% set ns = namespace(found=false) %}
+            {% for e in fox %}{% if has_value(e) %}{% set ns.found = true %}{% endif %}{% endfor %}
+            {{ ns.found or additional_ok }}
           {% elif brand == 'fronius' %}
-            {{ states('sensor.fronius_battery_charge_power') not in ['unavailable', 'unknown', 'none'] }}
+            {{ states('sensor.fronius_battery_charge_power') not in ['unavailable', 'unknown', 'none'] or additional_ok }}
           {% elif brand == 'solaredge' %}
-            {{ states('sensor.solaredge_battery_power') not in ['unavailable', 'unknown', 'none'] }}
+            {{ states('sensor.solaredge_battery_power') not in ['unavailable', 'unknown', 'none'] or additional_ok }}
           {% else %}
             false
           {% endif %}
@@ -1439,46 +1552,61 @@ template:
         unique_id: battery_discharging
         state: >-
           {% set brand = states('input_select.inverter_brand') %}
+          {% set additional = states('sensor.additional_battery_power') | float(0) %}
           {% if brand == 'sungrow' %}
-            {{ (states('sensor.sungrow_power_flow_status') | int(0) | bitwise_and(4)) > 0 }}
+            {{ (states('sensor.sungrow_power_flow_status') | int(0) | bitwise_and(4)) > 0 or additional > 10 }}
           {% elif brand == 'sigenergy' %}
-            {{ states('sensor.sigenergy_battery_power') | float(0) < -10 }}
+            {{ states('sensor.sigenergy_battery_power') | float(0) < -10 or additional > 10 }}
           {% elif brand == 'alphaess' %}
-            {{ states('sensor.alphaess_battery_power') | float(0) > 10 }}
+            {{ states('sensor.alphaess_battery_power') | float(0) > 10 or additional > 10 }}
           {% elif brand.startswith('goodwe') %}
             {{
               (
                 states('sensor.goodwe_battery_power')
                 if states('sensor.goodwe_battery_power') not in ['unknown','unavailable']
                 else states('sensor.battery_power')
-              ) | float(0) > 10
+              ) | float(0) > 10 or additional > 10
             }}
+          {% elif brand == 'foxess' %}
+            {% set fox = integration_entities('foxess_modbus') | select('match', '^sensor\.') | select('search', '_invbatpower(_[12])?$') | list %}
+            {% set total = fox | select('search', '_invbatpower$') | list %}
+            {% set values = total if total | count else fox %}
+            {% set ns = namespace(total=0) %}
+            {% for e in values %}{% if has_value(e) %}{% set ns.total = ns.total + states(e) | float(0) %}{% endif %}{% endfor %}
+            {{ ns.total > 0.01 or additional > 10 }}
           {% elif brand == 'fronius' %}
-            {{ states('sensor.fronius_battery_discharge_power') | float(0) > 10 }}
+            {{ states('sensor.fronius_battery_discharge_power') | float(0) > 10 or additional > 10 }}
           {% elif brand == 'solaredge' %}
-            {{ states('sensor.solaredge_battery_power') | float(0) < -10 }}
+            {{ states('sensor.solaredge_battery_power') | float(0) < -10 or additional > 10 }}
           {% else %}
             false
           {% endif %}
         device_class: power
         availability: >
           {% set brand = states('input_select.inverter_brand') %}
+          {% set additional_ok = has_value('sensor.additional_battery_power') %}
           {% if brand == 'sungrow' %}
-            {{ states('sensor.sungrow_power_flow_status') not in ['unavailable', 'unknown', 'none'] }}
+            {{ states('sensor.sungrow_power_flow_status') not in ['unavailable', 'unknown', 'none'] or additional_ok }}
           {% elif brand == 'sigenergy' %}
-            {{ states('sensor.sigenergy_battery_power') not in ['unavailable', 'unknown', 'none'] }}
+            {{ states('sensor.sigenergy_battery_power') not in ['unavailable', 'unknown', 'none'] or additional_ok }}
           {% elif brand == 'alphaess' %}
-            {{ states('sensor.alphaess_battery_power') not in ['unavailable', 'unknown', 'none'] }}
+            {{ states('sensor.alphaess_battery_power') not in ['unavailable', 'unknown', 'none'] or additional_ok }}
           {% elif brand.startswith('goodwe') %}
             {{ 
               states('sensor.goodwe_battery_power') not in ['unknown', 'unavailable', 'none']
               or
               states('sensor.battery_power') not in ['unknown', 'unavailable', 'none']
+              or additional_ok
             }}
+          {% elif brand == 'foxess' %}
+            {% set fox = integration_entities('foxess_modbus') | select('match', '^sensor\.') | select('search', '_invbatpower(_[12])?$') | list %}
+            {% set ns = namespace(found=false) %}
+            {% for e in fox %}{% if has_value(e) %}{% set ns.found = true %}{% endif %}{% endfor %}
+            {{ ns.found or additional_ok }}
           {% elif brand == 'fronius' %}
-            {{ states('sensor.fronius_battery_discharge_power') not in ['unavailable', 'unknown', 'none'] }}
+            {{ states('sensor.fronius_battery_discharge_power') not in ['unavailable', 'unknown', 'none'] or additional_ok }}
           {% elif brand == 'solaredge' %}
-            {{ states('sensor.solaredge_battery_power') not in ['unavailable', 'unknown', 'none'] }}
+            {{ states('sensor.solaredge_battery_power') not in ['unavailable', 'unknown', 'none'] or additional_ok }}
           {% else %}
             false
           {% endif %}
@@ -1504,6 +1632,9 @@ template:
                 ) | float(0)
             %}
             {{ max(0, grid_power) }}
+          {% elif brand == 'foxess' %}
+            {% set fox = integration_entities('foxess_modbus') | select('match', '^sensor\.') | select('search', '_grid_ct$') | list | first | default('', true) %}
+            {{ (states(fox) | float(0) * 1000) > 10 }}
           {% elif brand == 'fronius' %}
             {% set grid_power = states('sensor.fronius_grid_active_power') | float(0) %}
             {{ max(0, -grid_power) }}
@@ -1528,6 +1659,9 @@ template:
               or
               states('sensor.active_power') not in ['unknown', 'unavailable', 'none']
             }}
+          {% elif brand == 'foxess' %}
+            {% set fox = integration_entities('foxess_modbus') | select('match', '^sensor\.') | select('search', '_grid_ct$') | list | first | default('', true) %}
+            {{ has_value(fox) }}
           {% elif brand == 'fronius' %}
             {{ states('sensor.fronius_grid_active_power') not in ['unavailable', 'unknown', 'none'] }}
           {% elif brand == 'solaredge' %}
@@ -1557,6 +1691,9 @@ template:
               ) | float(0)
             %}
             {{ max(0, -grid_power) }}
+          {% elif brand == 'foxess' %}
+            {% set fox = integration_entities('foxess_modbus') | select('match', '^sensor\.') | select('search', '_grid_ct$') | list | first | default('', true) %}
+            {{ (states(fox) | float(0) * 1000) < -10 }}
           {% elif brand == 'fronius' %}
             {% set grid_power = states('sensor.fronius_grid_active_power') | float(0) %}
             {{ max(0, grid_power) }}
@@ -1581,6 +1718,9 @@ template:
               or
               states('sensor.active_power') not in ['unknown', 'unavailable', 'none']
             }}
+          {% elif brand == 'foxess' %}
+            {% set fox = integration_entities('foxess_modbus') | select('match', '^sensor\.') | select('search', '_grid_ct$') | list | first | default('', true) %}
+            {{ has_value(fox) }}
           {% elif brand == 'fronius' %}
             {{ states('sensor.fronius_grid_active_power') not in ['unavailable', 'unknown', 'none'] }}
           {% elif brand == 'solaredge' %}

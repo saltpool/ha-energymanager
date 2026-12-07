@@ -1,5 +1,5 @@
 # em_scripts.yaml 
-# === ENERGY_MANAGER_SCRIPTS_START v1.3.0 ===
+# === ENERGY_MANAGER_SCRIPTS_START v2.1.0 ===
 script:
   switch_inverter_brand:
     alias: "Switch Inverter Brand"
@@ -109,6 +109,20 @@ script:
           - conditions:
               - condition: state
                 entity_id: input_select.inverter_brand
+                state: "foxess"
+            sequence:
+              - action: input_boolean.turn_off
+                target:
+                  entity_id: input_boolean.restart_required
+              - action: persistent_notification.create
+                data:
+                  title: "FoxESS Integration Activation"
+                  message: "FoxESS Modbus integration must be installed and configured in Home Assistant. No Energy Manager Modbus configuration is required."
+                  notification_id: manual_activation_progress
+              - stop: "FoxESS uses its HA integration and requires no native Modbus restart"
+          - conditions:
+              - condition: state
+                entity_id: input_select.inverter_brand
                 state: "fronius"
             sequence:
               - action: persistent_notification.create
@@ -150,6 +164,100 @@ script:
             ⚠️ MANUAL RESTART REQUIRED
             Go to Settings → System → Restart when ready.
           notification_id: inverter_config_change
+  foxess_set_power:
+    alias: "FoxESS: Set Charge/Discharge Power"
+    mode: queued
+    max: 10
+    fields:
+      power_mode:
+        description: "Forced Charge or Forced Discharge"
+      use_requested:
+        description: "Use requested power when true; configured maximum otherwise"
+    sequence:
+      - variables:
+          fox_mode: "{{ power_mode | default(states('input_select.inverter_charge_discharge_mode'), true) }}"
+          fox_charge_power: >-
+            {{ integration_entities('foxess_modbus') | select('match', '^number\.')
+               | select('search', '_force_charge_power$') | list | first | default('', true) }}
+          fox_discharge_power: >-
+            {{ integration_entities('foxess_modbus') | select('match', '^number\.')
+               | select('search', '_force_discharge_power$') | list | first | default('', true) }}
+          fox_power_entity: "{{ fox_charge_power if fox_mode == 'Forced Charge' else fox_discharge_power if fox_mode == 'Forced Discharge' else '' }}"
+          fox_max_w: >-
+            {{ states('input_number.inverter_max_charge_power' if fox_mode == 'Forced Charge' else 'input_number.inverter_max_discharge_power') | float(0) }}
+          fox_hard_w: >-
+            {{ states('input_number.battery_charge_power_hardlimit' if fox_mode == 'Forced Charge' else 'input_number.battery_discharge_power_hardlimit') | float(0) }}
+          fox_requested_w: "{{ states('input_number.inverter_charge_discharge_power') | float(0) }}"
+          fox_limit_w: "{{ [fox_max_w | float(0), fox_hard_w | float(0)] | min }}"
+          fox_effective_w: >-
+            {{ [fox_requested_w | float(0), fox_limit_w | float(0)] | min if use_requested | default(true) | bool else fox_limit_w | float(0) }}
+          fox_entity_max_kw: "{{ state_attr(fox_power_entity, 'max') | float(0) if fox_power_entity else 0 }}"
+          fox_target_kw: >-
+            {% set requested_kw = [fox_effective_w | float(0), 0] | max / 1000 %}
+            {{ ([requested_kw, fox_entity_max_kw | float(0)] | min if fox_entity_max_kw | float(0) > 0 else requested_kw) | round(3) }}
+      - if:
+          - condition: template
+            value_template: "{{ fox_power_entity == '' or fox_mode not in ['Forced Charge', 'Forced Discharge'] }}"
+        then:
+          - stop: "FoxESS Modbus power entity unavailable or unsupported control mode"
+            error: true  
+      - action: number.set_value
+        target:
+          entity_id: "{{ fox_power_entity }}"
+        data:
+          value: "{{ fox_target_kw | float(0) }}"
+  foxess_apply_ems_control:
+    alias: "FoxESS: Apply Energy Manager Control"
+    mode: queued
+    max: 10
+    fields:
+      requested_mode:
+        description: "Optional mode override"
+    sequence:
+      - variables:
+          fox_mode: "{{ requested_mode | default(states('input_select.inverter_charge_discharge_mode'), true) }}"
+          fox_work_mode: >-
+            {{ integration_entities('foxess_modbus') | select('match', '^select\.')
+               | select('search', '_work_mode$') | list | first | default('', true) }}
+      - if:
+          - condition: template
+            value_template: "{{ fox_work_mode == '' or fox_mode not in ['Stop', 'Forced Charge', 'Forced Discharge'] }}"
+        then:
+          - stop: "FoxESS Modbus Work Mode unavailable or unsupported control mode"
+            error: true
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: "{{ fox_mode == 'Forced Charge' }}"
+            sequence:
+              - action: script.foxess_set_power
+                data:
+                  power_mode: "Forced Charge"
+                  use_requested: false
+              - action: select.select_option
+                target:
+                  entity_id: "{{ fox_work_mode }}"
+                data:
+                  option: "Force Charge"
+          - conditions:
+              - condition: template
+                value_template: "{{ fox_mode == 'Forced Discharge' }}"
+            sequence:
+              - action: script.foxess_set_power
+                data:
+                  power_mode: "Forced Discharge"
+                  use_requested: false
+              - action: select.select_option
+                target:
+                  entity_id: "{{ fox_work_mode }}"
+                data:
+                  option: "Force Discharge"
+        default:
+          - action: select.select_option
+            target:
+              entity_id: "{{ fox_work_mode }}"
+            data:
+              option: "Self Use"
   set_inverter_ems_mode:
     alias: "Set Inverter EMS Mode"
     description: "Sets EMS mode based on selected inverter brand"
@@ -233,6 +341,16 @@ script:
                   unit: !secret modbus_slave
                   address: 57348 # 0xE004 Storage Control Mode
                   value: "{{ mode_value | int }}"
+          - conditions:
+              - condition: template
+                value_template: "{{ is_state('input_select.inverter_brand', 'foxess') }}"
+            sequence:
+              - condition: state
+                entity_id: input_select.inverter_ems_mode
+                state: "Self-Consumption mode"
+              - action: script.foxess_apply_ems_control
+                data:
+                  requested_mode: Stop
   set_inverter_charge_discharge_mode:
     alias: "Set Inverter Charge/Discharge Mode"
     description: "Sets charge/discharge mode using generic options mapped to brand-specific implementations"
@@ -791,6 +909,13 @@ script:
                           value: 63871
           - conditions:
               - condition: template
+                value_template: "{{ is_state('input_select.inverter_brand', 'foxess') }}"
+            sequence:
+              - action: script.foxess_apply_ems_control
+                data:
+                  requested_mode: "{{ option }}"
+          - conditions:
+              - condition: template
                 value_template: "{{ states('input_select.inverter_brand') == 'goodwe_int' }}"
             sequence:
               - choose:
@@ -1129,6 +1254,36 @@ script:
                   value: "{{ soc_value }}"
           - conditions:
               - condition: template
+                value_template: "{{ is_state('input_select.inverter_brand', 'foxess') }}"
+            sequence:
+              - variables:
+                  fox_entity: >-
+                    {{ integration_entities('foxess_modbus') | select('match', '^number\.')
+                       | select('search', '_min_soc$') | list | first | default('', true) }}
+              - if:
+                  - condition: template
+                    value_template: "{{ fox_entity != '' and has_value(fox_entity) }}"
+                then:
+                  - action: number.set_value
+                    target:
+                      entity_id: "{{ fox_entity }}"
+                    data:
+                      value: "{{ states('input_number.inverter_min_soc') | int }}"
+              - variables:
+                  fox_entity: >-
+                    {{ integration_entities('foxess_modbus') | select('match', '^number\.')
+                       | select('search', '_min_soc_on_grid$') | list | first | default('', true) }}
+              - if:
+                  - condition: template
+                    value_template: "{{ fox_entity != '' and has_value(fox_entity) }}"
+                then:
+                  - action: number.set_value
+                    target:
+                      entity_id: "{{ fox_entity }}"
+                    data:
+                      value: "{{ states('input_number.inverter_min_soc') | int }}"
+          - conditions:
+              - condition: template
                 value_template: "{{ states('input_select.inverter_brand') == 'fronius' }}"
             sequence:
               - action: system_log.write
@@ -1188,6 +1343,23 @@ script:
                   unit: !secret modbus_slave
                   address: 0x0855
                   value: "{{ soc_value }}"
+          - conditions:
+              - condition: template
+                value_template: "{{ is_state('input_select.inverter_brand', 'foxess') }}"
+            sequence:
+              - variables:
+                  fox_entity: >-
+                    {{ integration_entities('foxess_modbus') | select('match', '^number\.')
+                       | select('search', '_max_soc$') | list | first | default('', true) }}
+              - if:
+                  - condition: template
+                    value_template: "{{ fox_entity != '' and has_value(fox_entity) }}"
+                then:
+                  - action: number.set_value
+                    target:
+                      entity_id: "{{ fox_entity }}"
+                    data:
+                      value: "{{ states('input_number.inverter_max_soc') | int }}"
           - conditions:
               - condition: template
                 value_template: "{{ states('input_select.inverter_brand') == 'fronius' }}"
@@ -1323,7 +1495,7 @@ script:
                     - "{{ (power_value + 32000) % 65536 }}"
           - conditions:
               - condition: template
-                value_template: "{{ states('input_select.inverter_brand').startswith('goodwe') }}"
+                value_template: "{{ states('input_select.inverter_brand') in ['goodwe', 'goodwe_et'] }}"
             sequence:
               - variables:
                   power_value: "{{ states('input_number.inverter_charge_discharge_power') | int }}"
@@ -1333,7 +1505,43 @@ script:
                 target:
                   entity_id: number.goodwe_eco_mode_power
                 data:
-                  value: "{{ power_percentage }}"
+                            value: "{{ power_percentage }}"
+          - conditions:
+              - condition: template
+                value_template: "{{ is_state('input_select.inverter_brand', 'goodwe_int') }}"
+            sequence:
+              - variables:
+                  requested_w: "{{ states('input_number.inverter_charge_discharge_power') | float(0) }}"
+                  mode: "{{ states('input_select.inverter_charge_discharge_mode') }}"
+                  hard_limit_w: >-
+                    {% if mode == 'Forced Charge' %}
+                      {{ states('input_number.battery_charge_power_hardlimit') | float(0) }}
+                    {% elif mode == 'Forced Discharge' %}
+                      {{ states('input_number.battery_discharge_power_hardlimit') | float(0) }}
+                    {% else %}
+                      0
+                    {% endif %}
+              - condition: template
+                value_template: >-
+                  {{ mode in ['Forced Charge', 'Forced Discharge']
+                     and hard_limit_w | float(0) > 0
+                     and has_value('number.goodwe_ems_power_limit') }}
+              - action: number.set_value
+                target:
+                  entity_id: number.goodwe_ems_power_limit
+                data:
+                  value: >-
+                    {{ [[requested_w | float(0), 0] | max,
+                        hard_limit_w | float(0)] | min | round(0) }}
+          - conditions:
+              - condition: template
+                value_template: "{{ is_state('input_select.inverter_brand', 'foxess') }}"
+            sequence:
+              - condition: template
+                value_template: "{{ states('input_select.inverter_charge_discharge_mode') in ['Forced Charge', 'Forced Discharge'] }}"
+              - action: script.foxess_set_power
+                data:
+                  use_requested: false
           - conditions:
               - condition: template
                 value_template: "{{ states('input_select.inverter_brand') == 'fronius' }}"
@@ -1459,6 +1667,14 @@ script:
                   value: "{{ power_percentage }}"
           - conditions:
               - condition: template
+                value_template: "{{ is_state('input_select.inverter_brand', 'foxess') }}"
+            sequence:
+              - action: script.foxess_set_power
+                data:
+                  power_mode: "Forced Charge"
+                  use_requested: "{{ is_state('input_select.inverter_charge_discharge_mode', 'Forced Charge') }}"
+          - conditions:
+              - condition: template
                 value_template: "{{ states('input_select.inverter_brand') == 'fronius' }}"
             sequence:
               - variables:
@@ -1545,6 +1761,26 @@ script:
                   entity_id: number.goodwe_eco_mode_power
                 data:
                   value: "{{ power_percentage }}"
+              - if:
+                  - condition: template
+                    value_template: >
+                      {{ is_state('input_select.inverter_brand', 'goodwe_int')
+                         and is_state('input_select.inverter_ems_mode', 'Self-Consumption mode')
+                         and is_state('input_select.inverter_charge_discharge_mode', 'Stop')
+                         and (power_value | int) > 100 }}
+                then:
+                  - delay: "00:00:01"
+                  - action: script.set_inverter_charge_discharge_mode
+                    data:
+                      option: "Stop"
+          - conditions:
+              - condition: template
+                value_template: "{{ is_state('input_select.inverter_brand', 'foxess') }}"
+            sequence:
+              - action: script.foxess_set_power
+                data:
+                  power_mode: "Forced Discharge"
+                  use_requested: "{{ is_state('input_select.inverter_charge_discharge_mode', 'Forced Discharge') }}"
           - conditions:
               - condition: template
                 value_template: "{{ states('input_select.inverter_brand') == 'fronius' }}"
@@ -1665,6 +1901,28 @@ script:
                   entity_id: number.goodwe_grid_export_limit
                 data:
                   value: "{{ power_value }}"
+          - conditions:
+              - condition: template
+                value_template: "{{ is_state('input_select.inverter_brand', 'foxess') }}"
+            sequence:
+              - condition: state
+                entity_id: input_boolean.inverter_export_power_limit_enabled_input
+                state: "on"
+              - condition: template
+                value_template: "{{ states('input_number.inverter_export_power_hardlimit') | int(0) > 0 }}"
+              - variables:
+                  fox_entity: >-
+                    {{ integration_entities('foxess_modbus') | select('match', '^number\.')
+                       | select('search', '_export_power_limit$') | list | first | default('', true) }}
+              - if:
+                  - condition: template
+                    value_template: "{{ fox_entity != '' and has_value(fox_entity) }}"
+                then:
+                  - action: number.set_value
+                    target:
+                      entity_id: "{{ fox_entity }}"
+                    data:
+                      value: "{{ [[states('input_number.inverter_export_power_limit_input') | int(0), 0] | max, states('input_number.inverter_export_power_hardlimit') | int(0)] | min }}"
           - conditions:
               - condition: template
                 value_template: "{{ states('input_select.inverter_brand') == 'fronius' }}"
@@ -1950,11 +2208,27 @@ script:
               - condition: template
                 value_template: "{{ states('input_select.inverter_brand') == 'sigenergy' }}"
             sequence:
-              # Sigenergy export power limits are always active when set The enable/disable is implicit through setting the limit value
               - action: system_log.write
                 data:
                   message: "Sigenergy export power limit enable/disable is implicit through limit value setting"
                   level: info
+          - conditions:
+              - condition: template
+                value_template: "{{ is_state('input_select.inverter_brand', 'foxess') }}"
+            sequence:
+              - variables:
+                  fox_entity: >-
+                    {{ integration_entities('foxess_modbus') | select('match', '^number\.')
+                       | select('search', '_export_power_limit$') | list | first | default('', true) }}
+              - if:
+                  - condition: template
+                    value_template: "{{ fox_entity != '' and has_value(fox_entity) }}"
+                then:
+                  - action: number.set_value
+                    target:
+                      entity_id: "{{ fox_entity }}"
+                    data:
+                      value: "{{ states('input_number.inverter_export_power_limit_input') | int(0) if is_state('input_boolean.inverter_export_power_limit_enabled_input', 'on') else states('input_number.inverter_export_power_hardlimit') | int(0) }}"
           - conditions:
               - condition: template
                 value_template: "{{ states('input_select.inverter_brand').startswith('goodwe')}}"
@@ -2114,12 +2388,85 @@ script:
           notification_id: "shell_test"
   publish_inverter_data:
     alias: "Publish Inverter Data to MQTT"
-    description: "Reads modbus data and publishes to MQTT every 10 seconds"
+    description: "Reads inverter data and publishes to MQTT every 10 seconds"
     sequence:
       - variables:
           brand: "{{ states('input_select.inverter_brand') }}"
+          fox_solar: >-
+            {{ integration_entities('foxess_modbus') | select('match', '^sensor\\.')
+               | select('search', '_pv_power_now$') | list | first | default('', true) }}
+          fox_pv_strings: >-
+            {{ integration_entities('foxess_modbus') | select('match', '^sensor\.')
+               | select('search', '_pv[1-6]_power$') | list }}
+          fox_solar_w: >-
+            {% if fox_solar != '' and has_value(fox_solar) %}
+              {{ (states(fox_solar) | float(0) * 1000) | round(0) }}
+            {% else %}
+              {% set ns = namespace(total=0, found=false) %}
+              {% for entity in fox_pv_strings %}
+                {% if has_value(entity) %}
+                  {% set ns.total = ns.total + states(entity) | float(0) * 1000 %}
+                  {% set ns.found = true %}
+                {% endif %}
+              {% endfor %}
+              {{ ns.total | round(0) if ns.found else 'unknown' }}
+            {% endif %}
+          fox_grid_entities: >-
+            {{ integration_entities('foxess_modbus') | select('match', '^sensor\.')
+               | select('search', '_grid_ct(_[RST])?$') | list }}
+          fox_grid_w: >-
+            {% set total = fox_grid_entities | select('search', '_grid_ct$') | list %}
+            {% set entities = total if total | count else fox_grid_entities %}
+            {% set ns = namespace(power=0, found=false) %}
+            {% for entity in entities %}
+              {% if has_value(entity) %}
+                {% set ns.power = ns.power - states(entity) | float(0) * 1000 %}
+                {% set ns.found = true %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.power | round(0) if ns.found else 'unknown' }}
+          fox_batteries: >-
+            {{ integration_entities('foxess_modbus') | select('match', '^sensor\\.')
+               | select('search', '_invbatpower(_[12])?$') | list }}
+          fox_battery_w: >-
+            {% set total = fox_batteries | select('search', '_invbatpower$') | list %}
+            {% set entities = total if total | count else fox_batteries %}
+            {% set ns = namespace(power=0, found=false) %}
+            {% for entity in entities %}
+              {% if has_value(entity) %}
+                {% set ns.power = ns.power - states(entity) | float(0) * 1000 %}
+                {% set ns.found = true %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.power | round(0) if ns.found else 'unknown' }}
+          fox_soc: >-
+            {{ integration_entities('foxess_modbus') | select('match', '^sensor\\.')
+               | select('search', '_battery_soc(_[12])?$') | list | first | default('', true) }}
+          fox_load_entities: >-
+            {{ integration_entities('foxess_modbus') | select('match', '^sensor\.')
+               | select('search', '_load_power(_[RST])?$') | list }}
+          fox_load_w: >-
+            {% set total = fox_load_entities | select('search', '_load_power$') | list %}
+            {% set entities = total if total | count else fox_load_entities %}
+            {% set ns = namespace(power=0, found=false) %}
+            {% for entity in entities %}
+              {% if has_value(entity) %}
+                {% set ns.power = ns.power + states(entity) | float(0) * 1000 %}
+                {% set ns.found = true %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.power | round(0) if ns.found else 'unknown' }}
+          fox_mode: >-
+            {{ integration_entities('foxess_modbus') | select('match', '^select\\.')
+               | select('search', '_work_mode$') | list | first | default('', true) }}
+          fox_min_soc: >-
+            {{ integration_entities('foxess_modbus') | select('match', '^number\\.')
+               | select('search', '_min_soc$') | list | first | default('', true) }}
+          fox_export_limit: >-
+            {{ integration_entities('foxess_modbus') | select('match', '^number\\.')
+               | select('search', '_export_power_limit$') | list | first | default('', true) }}
       - condition: template
-        value_template: "{{ brand in ['sungrow', 'sigenergy', 'alphaess', 'goodwe', 'goodwe_et', 'goodwe_int', 'fronius', 'solaredge'] }}"
+        value_template: "{{ brand in ['sungrow', 'sigenergy', 'alphaess', 'goodwe', 'goodwe_et', 'goodwe_int', 'foxess', 'fronius', 'solaredge'] }}"
       - action: mqtt.publish
         data:
           topic: "homeassistant/sensor/inverter/pv_power/state"
@@ -2130,7 +2477,7 @@ script:
             {% elif brand == 'sigenergy' %}
               {{ (states('sensor.sigenergy_pv_power') | float(0) + additional) | round(0) }}
             {% elif brand == 'alphaess' %}
-              {% if states('sensor.alphaess_pv_power') not in ['unknown', 'unavailable'] %}
+              {% if states('sensor.alphaess_pv_power') not in ['unknown', 'unavailable', '0'] %}
                 {{ (states('sensor.alphaess_pv_power') | float(0) + additional) | round(0) }}
               {% elif states('sensor.alphaess_total_active_pv_power') not in ['unknown', 'unavailable'] %}
                 {{ (states('sensor.alphaess_total_active_pv_power') | float(0) + additional) | round(0) }}
@@ -2158,6 +2505,8 @@ script:
               {% set batt = states('sensor.solaredge_battery_power') | float(0) %}
               {% set real_ap = ap * (10 ** ap_sf) %}
               {{ (real_ap + batt  + additional) | round(0) }}
+            {% elif brand == 'foxess' %}
+              {{ (fox_solar_w | float(0) + additional) | round(0) if is_number(fox_solar_w) else 'unknown' }}
             {% else %}
               {{ additional | round(0) }}
             {% endif %}
@@ -2193,30 +2542,35 @@ script:
             {% elif brand == 'solaredge' %}
               {{ states('sensor.solaredge_meter_power') | float(0)
                  * (10 ** (states('sensor.solaredge_meter_power_sf') | int(0))) }}
+            {% elif brand == 'foxess' %}
+              {{ fox_grid_w | float(0) | round(0) if is_number(fox_grid_w) else 'unknown' }}
             {% endif %}
           retain: true
       - action: mqtt.publish
         data:
           topic: "homeassistant/sensor/inverter/battery_power/state"
           payload: >
+            {% set additional_battery = states('sensor.additional_battery_power') | float(0) %}
             {% if brand == 'sungrow' %}
-              {{ states('sensor.sungrow_battery_power') | float(0) }}
+              {{ (states('sensor.sungrow_battery_power') | float(0) + additional_battery | abs) | round(0) }}
             {% elif brand == 'sigenergy' %}
-              {{ states('sensor.sigenergy_battery_power') | float(0) }}
+              {{ (states('sensor.sigenergy_battery_power') | float(0) - additional_battery) | round(0) }}
             {% elif brand == 'alphaess' %}
-              {{ states('sensor.alphaess_battery_power') | float(0) }}
+              {{ (states('sensor.alphaess_battery_power') | float(0) + additional_battery) | round(0) }}
             {% elif brand in ['goodwe', 'goodwe_et', 'goodwe_int'] %}
               {% if states('sensor.goodwe_battery_power') not in ['unknown', 'unavailable'] %}
-                {{ states('sensor.goodwe_battery_power') | float(0) }}
+                {{ (states('sensor.goodwe_battery_power') | float(0) + additional_battery) | round(0) }}
               {% elif states('sensor.battery_power') not in ['unknown', 'unavailable'] %}
-                {{ states('sensor.battery_power') | float(0) }}
+                {{ (states('sensor.battery_power') | float(0) + additional_battery) | round(0) }}
               {% else %}
-                0
+                {{ additional_battery | round(0) }}
               {% endif %}
             {% elif brand == 'fronius' %}
-              {{ states('sensor.fronius_battery_power') | float(0) }}
+              {{ (states('sensor.fronius_battery_power') | float(0) + additional_battery) | round(0) }}
             {% elif brand == 'solaredge' %}
-              {{ states('sensor.solaredge_battery_power') | float(0) }}
+              {{ (states('sensor.solaredge_battery_power') | float(0) - additional_battery) | round(0) }}
+            {% elif brand == 'foxess' %}
+              {{ (fox_battery_w | float(0) - additional_battery) | round(0) if is_number(fox_battery_w) else 'unknown' }}
             {% endif %}
           retain: true
       - variables:
@@ -2255,6 +2609,8 @@ script:
               {% set batt = states('sensor.solaredge_battery_power') | float(0) %}
               {% set real_ap = ap * (10 ** ap_sf) %}
               {{ (real_ap + batt + additional) | round(0) }}
+            {% elif brand == 'foxess' %}
+              {{ (fox_solar_w | float(0) + additional) | round(0) if is_number(fox_solar_w) else 'unknown' }}
             {% else %}
               {{ additional | round(0) }}
             {% endif %}
@@ -2278,32 +2634,38 @@ script:
             {% elif brand == 'solaredge' %}
               {{ states('sensor.solaredge_meter_power') | float(0)
                  * (10 ** (states('sensor.solaredge_meter_power_sf') | int(0))) }}
+            {% elif brand == 'foxess' %}
+              {{ fox_grid_w | float(0) if is_number(fox_grid_w) else 'unknown' }}
             {% endif %}
           battery_power: >
+            {% set additional_battery = states('sensor.additional_battery_power') | float(0) %}
             {% if brand == 'sungrow' %}
-              {{ states('sensor.sungrow_battery_power') | float(0) }}
+              {{ (states('sensor.sungrow_battery_power') | float(0) + additional_battery | abs) | round(0) }}
             {% elif brand == 'sigenergy' %}
-              {{ states('sensor.sigenergy_battery_power') | float(0) }}
+              {{ (states('sensor.sigenergy_battery_power') | float(0) - additional_battery) | round(0) }}
             {% elif brand == 'alphaess' %}
-              {{ states('sensor.alphaess_battery_power') | float(0) }}
+              {{ (states('sensor.alphaess_battery_power') | float(0) + additional_battery) | round(0) }}
             {% elif brand in ['goodwe', 'goodwe_et', 'goodwe_int'] %}
               {% if states('sensor.goodwe_battery_power') not in ['unknown', 'unavailable'] %}
-                {{ states('sensor.goodwe_battery_power') | float(0) }}
+                {{ (states('sensor.goodwe_battery_power') | float(0) + additional_battery) | round(0) }}
               {% elif states('sensor.battery_power') not in ['unknown', 'unavailable'] %}
-                {{ states('sensor.battery_power') | float(0) }}
+                {{ (states('sensor.battery_power') | float(0) + additional_battery) | round(0) }}
               {% else %}
-                0
+                {{ additional_battery | round(0) }}
               {% endif %}
             {% elif brand == 'fronius' %}
-              {{ states('sensor.fronius_battery_power') | float(0) }}
+              {{ (states('sensor.fronius_battery_power') | float(0) + additional_battery) | round(0) }}
             {% elif brand == 'solaredge' %}
-              {{ states('sensor.solaredge_battery_power') | float(0) }}
+              {{ (states('sensor.solaredge_battery_power') | float(0) - additional_battery) | round(0) }}
+            {% elif brand == 'foxess' %}
+              {{ (fox_battery_w | float(0) - additional_battery) | round(0) if is_number(fox_battery_w) else 'unknown' }}
             {% endif %}
       - action: mqtt.publish
         data:
           topic: "homeassistant/sensor/inverter/load_power/state"
           payload: >
             {% set additional = states('sensor.additional_pv_power') | float(0) %}
+            {% set additional_battery = states('sensor.additional_battery_power') | float(0) %}
             {% set ev_is_upstream = is_state('input_boolean.em_ev_circuit_upstream', 'on') %}
             {% set ev_amps_state = states('sensor.charger_current_import') %}
             {% set ev_amps = ev_amps_state | float(0)
@@ -2317,18 +2679,18 @@ script:
               {% set pv_power = states('sensor.sigenergy_pv_power') | float(0) + additional %}
               {% set battery_power = states('sensor.sigenergy_battery_power') | float(0) %}
               {% set grid_power = states('sensor.sigenergy_grid_power') | float(0) %}
-              {{ (pv_power - battery_power + grid_power + ev_to_add) | round(0) }}
+              {{ (pv_power - battery_power + grid_power + additional_battery + ev_to_add) | round(0) }}
             {% elif brand == 'alphaess' %}
               {% set pv_base =
                   states('sensor.alphaess_pv_power')
-                    if states('sensor.alphaess_pv_power') not in ['unknown', 'unavailable']
+                    if states('sensor.alphaess_pv_power') not in ['unknown', 'unavailable', '0']
                     else states('sensor.alphaess_total_active_pv_power') %}
               {% set pv_power = (pv_base | float(0)) + additional %}
               {% set grid_power = states('sensor.alphaess_grid_power') | float(0) %}
               {% set battery_power = states('sensor.alphaess_battery_power') | float(0) %}
-              {{ (pv_power + grid_power + battery_power + ev_to_add) | round(0) }}
+              {{ (pv_power + grid_power + battery_power + additional_battery + ev_to_add) | round(0) }}
             {% elif brand in ['goodwe', 'goodwe_et', 'goodwe_int'] %}
-              {{ (pv_power + battery_power - grid_power + ev_to_add) | round(0) }}
+              {{ (pv_power | float(0) + battery_power | float(0) - grid_power | float(0) + additional_battery + ev_to_add) | round(0) }}
             {% elif brand == 'fronius' %}
               {% set pv1 = states('sensor.fronius_pv1_power_raw') | float(0) %}
               {% set pv2 = states('sensor.fronius_pv2_power_raw') | float(0) %}
@@ -2344,7 +2706,7 @@ script:
                   (states('sensor.fronius_battery_discharge_power') | float(0))
                   * (10 ** sf_dis) %}
               {{ (pv_power + grid_power - battery_charge_power
-                  + battery_discharge_power + ev_to_add) | round(0) }}
+                  + battery_discharge_power + additional_battery + ev_to_add) | round(0) }}
             {% elif brand == 'solaredge' %}
               {% set sf_grid = states('sensor.solaredge_meter_power_sf') | float(0) %}
               {% set sf_inv = states('sensor.solaredge_inv_active_power_sf') | float(0) %}
@@ -2352,7 +2714,9 @@ script:
               {% set inv_power_raw = states('sensor.solaredge_inv_active_power') | float(0) %}
               {{ (((inv_power_raw * (10 ** sf_inv)) + additional)
                   - (grid_power_raw * (10 ** sf_grid))
-                  + ev_to_add) | round(0) }}
+                  + additional_battery + ev_to_add) | round(0) }}
+            {% elif brand == 'foxess' %}
+              {{ (fox_load_w | float(0) + ev_to_add) | round(0) if is_number(fox_load_w) else 'unknown' }}
             {% else %}
               0
             {% endif %}
@@ -2394,6 +2758,8 @@ script:
                  * (10 ** sf) %}
               {% set net_grid = -grid_power + ev_w %}
               {{ max(0, net_grid) | round(0) }}
+            {% elif brand == 'foxess' %}
+              {{ ([fox_grid_w | float(0) + ev_w, 0] | max) | round(0) if is_number(fox_grid_w) else 'unknown' }}
             {% else %}
               0
             {% endif %}
@@ -2435,6 +2801,8 @@ script:
               {% set grid_power = grid_raw * (10 ** sf) %}
               {% set net_grid = -grid_power + ev_w %}
               {{ max(0, -net_grid) | round(0) }}
+            {% elif brand == 'foxess' %}
+              {{ ([0 - fox_grid_w | float(0) - ev_w, 0] | max) | round(0) if is_number(fox_grid_w) else 'unknown' }}
             {% else %}
               0
             {% endif %}
@@ -2443,42 +2811,48 @@ script:
         data:
           topic: "homeassistant/sensor/inverter/battery_charging_power/state"
           payload: >
+            {% set additional_charge = [0, 0 - (states('sensor.additional_battery_power') | float(0))] | max %}
             {% if brand == 'sungrow' %}
-              {{ states('sensor.sungrow_battery_power') | float(0) if states('sensor.sungrow_battery_charging') == 'True' else 0 }}
+              {{ ((states('sensor.sungrow_battery_power') | float(0) if states('sensor.sungrow_battery_charging') == 'True' else 0) + additional_charge) | round(0) }}
             {% elif brand == 'sigenergy' %}
               {% set battery_power = states('sensor.sigenergy_battery_power') | float(0) %}
-              {{ max(0, battery_power) }}
+              {{ (max(0, battery_power) + additional_charge) | round(0) }}
             {% elif brand == 'alphaess' %}
-              {{ (states('sensor.alphaess_battery_power') | float(0) * -1) if states('sensor.alphaess_battery_power') | float(0) < 0 else 0 }}
+              {{ (max(0, 0 - (states('sensor.alphaess_battery_power') | float(0))) + additional_charge) | round(0) }}
             {% elif brand in ['goodwe', 'goodwe_et', 'goodwe_int'] %}
-              {{ max(0, -battery_power) }}
+              {{ (max(0, 0 - (battery_power | float(0))) + additional_charge) | round(0) }}
             {% elif brand == 'fronius' %}
               {% set sf = states('sensor.fronius_battery_charge_rate_sf') | int(0) %}
-              {{ (states('sensor.fronius_battery_charge_power') | float(0) * (10 ** sf)) | int(0) }}
+              {{ ((states('sensor.fronius_battery_charge_power') | float(0) * (10 ** sf)) + additional_charge) | round(0) }}
             {% elif brand == 'solaredge' %}
               {% set battery_power = states('sensor.solaredge_battery_power') | float(0) %}
-              {{ max(0, battery_power) }}
+              {{ (max(0, battery_power) + additional_charge) | round(0) }}
+            {% elif brand == 'foxess' %}
+              {{ (([fox_battery_w | float(0), 0] | max) + additional_charge) | round(0) if is_number(fox_battery_w) else 'unknown' }}
             {% endif %}
           retain: true
       - action: mqtt.publish
         data:
           topic: "homeassistant/sensor/inverter/battery_discharging_power/state"
           payload: >
+            {% set additional_discharge = [0, states('sensor.additional_battery_power') | float(0)] | max %}
             {% if brand == 'sungrow' %}
-              {{ states('sensor.sungrow_battery_power') | float(0) if states('sensor.sungrow_battery_discharging') == 'True' else 0 }}
+              {{ ((states('sensor.sungrow_battery_power') | float(0) if states('sensor.sungrow_battery_discharging') == 'True' else 0) + additional_discharge) | round(0) }}
             {% elif brand == 'sigenergy' %}
               {% set battery_power = states('sensor.sigenergy_battery_power') | float(0) %}
-              {{ max(0, -battery_power) }}
+              {{ (max(0, -battery_power) + additional_discharge) | round(0) }}
             {% elif brand == 'alphaess' %}
-              {{ states('sensor.alphaess_battery_power') | float(0) if states('sensor.alphaess_battery_power') | float(0) > 0 else 0 }}
+              {{ (max(0, states('sensor.alphaess_battery_power') | float(0)) + additional_discharge) | round(0) }}
             {% elif brand in ['goodwe', 'goodwe_et', 'goodwe_int'] %}
-              {{ max(0, battery_power) }}
+              {{ (max(0, battery_power | float(0)) + additional_discharge) | round(0) }}
             {% elif brand == 'fronius' %}
               {% set sf = states('sensor.fronius_battery_charge_rate_sf') | int(0) %}
-              {{ (states('sensor.fronius_battery_discharge_power') | float(0) * (10 ** sf)) | int(0) }}
+              {{ ((states('sensor.fronius_battery_discharge_power') | float(0) * (10 ** sf)) + additional_discharge) | round(0) }}
             {% elif brand == 'solaredge' %}
               {% set battery_power = states('sensor.solaredge_battery_power') | float(0) %}
-              {{ max(0, -battery_power) }}
+              {{ (max(0, -battery_power) + additional_discharge) | round(0) }}
+            {% elif brand == 'foxess' %}
+              {{ (([0 - fox_battery_w | float(0), 0] | max) + additional_discharge) | round(0) if is_number(fox_battery_w) else 'unknown' }}
             {% endif %}
           retain: true
       # Publish Battery Data
@@ -2505,6 +2879,8 @@ script:
               {{ (states('sensor.fronius_battery_soc') | float(0) * (10 ** sf)) | round(2) }}
             {% elif brand == 'solaredge' %}
               {{ states('sensor.solaredge_battery_soe') | float(0) }}
+            {% elif brand == 'foxess' %}
+              {{ states(fox_soc) | float(0) if has_value(fox_soc) else 'unknown' }}
             {% endif %}
           retain: true
       - action: mqtt.publish
@@ -2530,6 +2906,8 @@ script:
               {{ ((states('sensor.fronius_battery_capacity') | float(0) / 1000) * (10 ** sf)) }}
             {% elif brand == 'solaredge' %}
               {{ states('sensor.solaredge_battery_max_energy') | float(0) }}
+            {% elif brand == 'foxess' %}
+              {{ states('input_number.battery_capacity') | float(0) if has_value('input_number.battery_capacity') else 'unknown' }}
             {% endif %}
           retain: true
       - action: mqtt.publish
@@ -2550,12 +2928,17 @@ script:
               {% else %}
                 0
               {% endif %}
+            {% elif brand == 'foxess' %}
+              {% set fox = integration_entities('foxess_modbus')
+                | select('match', '^sensor\.')
+                | select('search', '_battery_soh(_[12])?$')
+                | list | first | default('', true) %}
+              {{ states(fox) | float(0) if has_value(fox) else 'unknown' }}
             {% elif brand == 'fronius' %}
               0
             {% elif brand == 'solaredge' %}
               {{ states('sensor.solaredge_battery_soh') | float(0) }}
             {% endif %}
-          # Fronius does not support SOH through their modbus implementation
           retain: true
       - action: mqtt.publish
         data:
@@ -2575,6 +2958,12 @@ script:
               {% else %}
                 0
               {% endif %}
+            {% elif brand == 'foxess' %}
+              {% set fox = integration_entities('foxess_modbus')
+                 | select('match', '^sensor\.')
+                 | select('search', '_invtemp$')
+                 | list | first | default('', true) %}
+              {{ states(fox) | float if has_value(fox) and is_number(states(fox)) else 'unknown' }}
             {% elif brand == 'fronius' %}
               {{ states('sensor.fronius_internal_temperature') | float(0) }}
             {% elif brand == 'solaredge' %}
@@ -2598,6 +2987,18 @@ script:
             {% elif brand == 'fronius' %}
             {% elif brand == 'solaredge' %}
               {{ states('sensor.solaredge_battery_avg_temp') | float(0) }}
+            {% elif brand == 'foxess' %}
+              {% set entities = integration_entities('foxess_modbus')
+                 | select('match', '^sensor\.')
+                 | select('search', '_battery_temp(_[12])?$')
+                 | list %}
+              {% set ns = namespace(value=none) %}
+              {% for entity in entities %}
+                {% if ns.value is none and has_value(entity) and is_number(states(entity)) %}
+                  {% set ns.value = states(entity) | float %}
+                {% endif %}
+              {% endfor %}
+              {{ ns.value if ns.value is not none else 'unknown' }}
             {% endif %}
           retain: true
       # Calculate and publish battery charge (SOC * Capacity / 100)
@@ -2622,6 +3023,8 @@ script:
               {{ (states('sensor.fronius_battery_soc') | float(0) * (10 ** sf)) }}
             {% elif brand == 'solaredge' %}
               {{ states('sensor.solaredge_battery_soe') | float(0) }}
+            {% elif brand == 'foxess' %}
+              {{ states(fox_soc) | float(0) if has_value(fox_soc) else 'unknown' }}
             {% endif %}
           capacity: >
             {% if brand == 'sungrow' %}
@@ -2637,6 +3040,8 @@ script:
               {{ (states('sensor.fronius_battery_capacity') | float(0) * (10 ** sf)) }}
             {% elif brand == 'solaredge' %}
               {{ states('sensor.solaredge_battery_max_energy') | float(0) }}
+            {% elif brand == 'foxess' %}
+              {{ states('input_number.battery_capacity') | float(0) if has_value('input_number.battery_capacity') else 'unknown' }}
             {% endif %}
       - action: mqtt.publish
         data:
@@ -2654,6 +3059,8 @@ script:
               {{ (soc | float * capacity | float / 100000 ) | round(2) }}
             {% elif brand == 'solaredge' %}
               {{ (soc | float * capacity | float / 100000) | round(2) }}
+            {% elif brand == 'foxess' %}
+              {{ ((soc | float(0)) * (capacity | float(0)) / 100) | round(2) if (is_number(soc) and is_number(capacity) and capacity | float(0) > 0) else 'unknown' }}
             {% endif %}
           retain: true
       # Publish Energy Data (Daily)
@@ -2669,12 +3076,14 @@ script:
               {{ states('sensor.alphaess_battery_charge_energy') | float(0) }}
             {% elif brand in ['goodwe', 'goodwe_et', 'goodwe_int'] %}
               {{ states('sensor.today_battery_charge') | float(0) }}
-            {% elif brand == 'fronius' %}
-              0
+            {% elif brand == 'foxess' %}
+              {% set fox = integration_entities('foxess_modbus')
+                 | select('match', '^sensor\.')
+                 | select('search', '_battery_charge_today$')
+                 | list | first | default('', true) %}
+              {{ states(fox) | float(0) if has_value(fox) else 'unknown' }}
             {% endif %}
           retain: true
-          # Fronius does not track daily battery charge
-          # SolarEdge does not track daily battery charge
       - action: mqtt.publish
         data:
           topic: "homeassistant/sensor/inverter/daily_battery_discharge/state"
@@ -2686,19 +3095,21 @@ script:
             {% elif brand == 'alphaess' %}
               {{ states('sensor.alphaess_battery_discharge_energy') | float(0) }}
             {% elif brand in ['goodwe', 'goodwe_et', 'goodwe_int'] %}
-              {% if states('sensor.goodwe_today_battery_charge') not in ['unknown', 'unavailable'] %}
-                {{ states('sensor.goodwe_today_battery_charge') | float(0) }}
-              {% elif states('sensor.today_battery_charge') not in ['unknown', 'unavailable'] %}
-                {{ states('sensor.today_battery_charge') | float(0) }}
+              {% if states('sensor.goodwe_today_battery_discharge') not in ['unknown', 'unavailable'] %}
+                {{ states('sensor.goodwe_today_battery_discharge') | float(0) }}
+              {% elif states('sensor.today_battery_discharge') not in ['unknown', 'unavailable'] %}
+                {{ states('sensor.today_battery_discharge') | float(0) }}
+            {% elif brand == 'foxess' %}
+              {% set fox = integration_entities('foxess_modbus')
+                 | select('match', '^sensor\.')
+                 | select('search', '_battery_discharge_today$')
+                 | list | first | default('', true) %}
+              {{ states(fox) | float(0) if has_value(fox) else 'unknown' }}
               {% else %}
                 0
               {% endif %}
-            {% elif brand == 'fronius' %}
-              0
             {% endif %}
           retain: true
-          # Fronius does not track daily battery discharge
-          # SolarEdge does not track daily battery discharge
       # Publish Energy Data (Total)
       - action: mqtt.publish
         data:
@@ -2707,7 +3118,7 @@ script:
             {% if brand == 'sungrow' %}
               {{ states('sensor.sungrow_accumulated_charge_energy') | float(0) }}
             {% elif brand == 'sigenergy' %}
-              {{ states('sensor.sigenergy_accumulated_charge_energy') | float(0) }}
+              {{ states('sensor.sigenergy_total_battery_energy_charged') | float(0) }}
             {% elif brand == 'alphaess' %}
               {{ states('sensor.alphaess_battery_charge_energy') | float(0) }}
             {% elif brand in ['goodwe', 'goodwe_et', 'goodwe_int'] %}
@@ -2716,7 +3127,6 @@ script:
               {% set sf = states('sensor.fronius_dcpower_sf') | float(0) %}
               {{ (( states('sensor.fronius_total_charge_energy') | float(0) / 1000) * (10 ** sf)) }}
             {% endif %}
-          # SolarEdge does not track total battery charge
           retain: true
       - action: mqtt.publish
         data:
@@ -2725,7 +3135,7 @@ script:
             {% if brand == 'sungrow' %}
               {{ states('sensor.sungrow_accumulated_discharge_energy') | float(0) }}
             {% elif brand == 'sigenergy' %}
-              {{ states('sensor.sigenergy_accumulated_discharge_energy') | float(0) }}
+              {{ states('sensor.sigenergy_total_battery_energy_discharged') | float(0) }}
             {% elif brand == 'alphaess' %}
               {{ states('sensor.alphaess_battery_discharge_energy') | float(0) }}
             {% elif brand in ['goodwe', 'goodwe_et', 'goodwe_int'] %}
@@ -2740,7 +3150,6 @@ script:
               {% set sf = states('sensor.fronius_battery_charge_rate_sf') | float(0) %}
               {{ ((states('sensor.fronius_total_discharge_energy') | float(0) / 1000) * (10 ** sf)) }}
             {% endif %}
-          # SolarEdge does not track total battery discharge
           retain: true
       - action: mqtt.publish
         data:
@@ -2767,7 +3176,6 @@ script:
               {{ states('sensor.solaredge_total_pv_energy') | float(0) }}
             {% endif %}
           retain: true
-          # Goodwe does not track total generated energy
       - action: mqtt.publish
         data:
           topic: "homeassistant/sensor/inverter/daily_pv_generation/state"
@@ -2786,10 +3194,7 @@ script:
               {% else %}
                 0
               {% endif %}
-            {% elif brand == 'fronius' %}
-              0
             {% endif %}
-          # SolarEdge does not support daily pv generation total
           retain: true
       - action: mqtt.publish
         data:
@@ -2803,10 +3208,14 @@ script:
               Not Supported
             {% elif brand in ['goodwe', 'goodwe_et', 'goodwe_int'] %}
               {{ states('sensor.goodwe_device_type') | string }}
+            {% elif brand == 'foxess' %}
+              {{ device_attr(fox_mode, 'model') | default('unknown', true) if fox_mode else 'unknown' }}
             {% elif brand == 'fronius' %}
               {{ states('sensor.sensor.fronius_inverter_model') | string }}
             {% elif brand == 'solaredege' %}
               {{ states('sensor.solaredge_device_model') | string }}
+            {% elif brand == 'foxess' %}
+              FoxESS (Modbus)
             {% endif %}
           retain: true
       - action: mqtt.publish
@@ -2837,12 +3246,27 @@ script:
               {{ states('sensor.sigenergy_firmware_version') | string }}
             {% elif brand == 'alphaess' %}
               {{ states('sensor.alphaess_firmware_version') | string }}
-            {% elif brand in ['goodwe', 'goodwe_et', 'goodwe_int'] %}
-              {{ states('sensor.goodwe_firmware_version') | string }}
             {% elif brand == 'fronius' %}
               {{ states('sensor.fronius_firmware_version') | string }}
             {% elif brand == 'solaredge' %}
               {{ states('sensor.solaredge_firmware_version') | string }}
+            {% elif brand == 'foxess' %}
+              {% set entities = integration_entities('foxess_modbus') %}
+              {% set ns = namespace(versions=[]) %}
+              {% for key, label in [
+                ('_master_version$', 'Master'),
+                ('_slave_version$', 'Slave'),
+                ('_manager_version$', 'Manager')
+              ] %}
+                {% set entity = entities
+                   | select('match', '^sensor\.')
+                   | select('search', key)
+                   | list | first | default('', true) %}
+                {% if entity and has_value(entity) %}
+                  {% set ns.versions = ns.versions + [label ~ ' ' ~ states(entity)] %}
+                {% endif %}
+              {% endfor %}
+              {{ ns.versions | join(' / ') if ns.versions else 'unknown' }}
             {% endif %}
           retain: true
       - action: mqtt.publish
@@ -2865,8 +3289,9 @@ script:
               {% endif %}
             {% elif brand == 'fronius' %}
               {{ states('sensor.fronius_ems_mode') | string }}
+            {% elif brand == 'foxess' %}
+              {{ states(fox_mode) if has_value(fox_mode) else 'unknown' }}
             {% endif %}
-          # SolarEdge does not support the EMS Mode description
           retain: true
       - action: mqtt.publish
         data:
@@ -2889,6 +3314,8 @@ script:
               {% else %}
                 {{ v }}
               {% endif %}
+            {% elif brand == 'foxess' %}
+              {{ states(fox_mode) if has_value(fox_mode) else 'unknown' }}
             {% endif %}
           retain: true
       # Publish Current Control Settings (from input helpers - user adjustable)
@@ -2949,6 +3376,8 @@ script:
               {{ (states('sensor.fronius_reserved_soc_backup') | float(0) * (10 ** sf)) }}
             {% elif brand == 'solaredge' %}
               {{ states('sensor.solaredge_reserved_soc') | float(0) }}
+            {% elif brand == 'foxess' %}
+              {{ states(fox_min_soc) | float(0) if has_value(fox_min_soc) else 'unknown' }}
             {% endif %}
           retain: true
           # Goodwe has no min or max SoC, just a target
@@ -2966,11 +3395,10 @@ script:
               100
             {% elif brand == 'solaredge' %}
               100
+            {% elif brand == 'foxess' %}
+              100
             {% endif %}
           retain: true
-          # Fronius does not support a max soc modbus setting
-          # Goodwe has no min or max SoC, just a target
-          # SolarEdge has no min or max SoC, only SoE
       - action: mqtt.publish
         data:
           topic: "homeassistant/sensor/inverter/current_charge_discharge_power/state"
@@ -3005,7 +3433,6 @@ script:
               {{ states('sensor.solaredge_reserved_soc') | float(0) }}
             {% endif %}
           retain: true
-          # Goodwe, not supported
       - action: mqtt.publish
         data:
           topic: "homeassistant/sensor/inverter/current_max_charge_power/state"
@@ -3088,6 +3515,8 @@ script:
               {{ (states('sensor.fronius_export_power_limit') | float(0) * (10 ** sf)) }}
             {% elif brand == 'solaredge' %}
               {{ states('sensor.solaredge_export_power_limit') | float(0) }}
+            {% elif brand == 'foxess' %}
+              {{ states(fox_export_limit) | float(0) if has_value(fox_export_limit) else 'unknown' }}
             {% endif %}
           retain: true
       - action: mqtt.publish
@@ -3104,10 +3533,8 @@ script:
                 {{ states('switch.goodwe_grid_export_limit_switch') }}
             {% elif brand == 'fronius' %}
               {{ states('sensor.fronius_export_power_limit_enabled') | string }}
-            {% elif brand == 'solaredge' %}
-                true
             {% endif %}
-          retain: true
+          retain: true        
   manual_activate_sungrow:
     alias: "Manual Activate Sungrow"
     icon: mdi:solar-power
@@ -3253,6 +3680,35 @@ script:
             ⚠️ MANUAL RESTART REQUIRED
             Go to Settings → System → Restart when ready.
           notification_id: manual_config_change
+  manual_activate_foxess:
+    alias: "Manual Activate FoxESS"
+    icon: mdi:solar-power
+    sequence:
+      - action: persistent_notification.create
+        data:
+          title: "Starting FoxESS Activation"
+          message: "Activating FoxESS integration-based configuration..."
+          notification_id: manual_activation_progress
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.inverter_brand
+        data:
+          option: "foxess"
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.restart_required
+      - action: persistent_notification.create
+        data:
+          title: "✅ Manual FoxESS Activation Complete"
+          message: >
+            FoxESS has been selected as the inverter brand.
+
+            The FoxESS Modbus integration must already
+            be installed and configured in Home Assistant.
+
+            No Energy Manager Modbus configuration or Home Assistant restart
+            is required.
+          notification_id: manual_config_change
   manual_activate_fronius:
     alias: "Manual Activate Fronius"
     icon: mdi:solar-power
@@ -3330,6 +3786,7 @@ script:
             • AlphaESS active: {{ states('binary_sensor.alphaess_active') }}
             • Goodwe active: {{ states('binary_sensor.goodwe_active') }}
             • Goodwe_ET active: {{ states('binary_sensor.goodwe_et_active') }}
+            • FoxESS active: {{ states('binary_sensor.foxess_active') }}
             • Fronius active: {{ states('binary_sensor.fronius_active') }}
             • SolarEdge active: {{ states('binary_sensor.solaredge_active') }}
           notification_id: config_check
@@ -3361,69 +3818,72 @@ script:
     sequence:
       - action: persistent_notification.create
         data:
-          title: "🔄 Energy Manager Update Starting"
-          message: "Starting Energy Manager update process. Do not restart Home Assistant during this process."
+          title: "🔄 Energy Manager Update In Progress"
+          message: >-
+            Energy Manager is updating. This may take several minutes.
+
+            Files, Apps and Marketplace components will be updated,
+            followed by a mandatory Home Assistant OS reboot.
+
+            Do not restart Home Assistant or start another update.
+
+            A completion notification will appear after Home Assistant
+            has rebooted and all post-update checks have passed.
           notification_id: "em_updating"
       - action: shell_command.perform_energy_manager_update
         response_variable: update_result
-      - delay:
-          seconds: 10
-      - action: persistent_notification.dismiss
-        data:
-          notification_id: "em_updating"
+        continue_on_error: true
       - if:
           - condition: template
-            value_template: "{{ update_result.returncode == 0 }}"
+            value_template: >
+              {{ update_result.returncode | default(-1) | int(-1) != 0 }}
         then:
-          - action: input_boolean.turn_off
-            target:
-              entity_id: input_boolean.energy_manager_update_available
-          - action: homeassistant.update_entity
-            target:
-              entity_id: sensor.energy_manager_current_version
-          - delay:
-              seconds: 2
+          - action: persistent_notification.dismiss
+            data:
+              notification_id: "em_updating"
           - action: persistent_notification.create
             data:
-              title: "✅ Energy Manager Update Complete"
-              message: "Successfully updated to version {{ states('input_text.energy_manager_available_version') }}. Please reboot Home Assistant."
-              notification_id: "em_update_complete"
-        else:
-          - action: persistent_notification.create
-            data:
-              title: "❌ Energy Manager Update Failed"
-              message: "Update failed. Check the logs for details."
-              notification_id: "em_update_failed"
+              title: "❌ Energy Manager Update Launch Failed"
+              message: >-
+                The updater could not be started.
+                {{ update_result.stderr | default('Check Home Assistant logs.') }}
+              notification_id: "em_update_result"
   update_energy_manager_force:
     alias: "Update Energy Manager Reinstall"
     icon: mdi:download
     sequence:
       - action: persistent_notification.create
         data:
-          title: "🔄 Energy Manager Reinstall Starting"
-          message: "Starting Energy Manager reinstall process. Do not restart Home Assistant during this process."
+          title: "🔄 Energy Manager Reinstall In Progress"
+          message: >-
+            Energy Manager is performing a force reinstall.
+            This may take several minutes.
+
+            Managed files and dependencies will be reconciled,
+            followed by a mandatory Home Assistant OS reboot.
+
+            Do not restart Home Assistant or start another update.
+
+            A completion notification will appear after Home Assistant
+            has rebooted and all post-update checks have passed.
           notification_id: "em_updating"
       - action: shell_command.perform_energy_manager_update_force
         response_variable: update_result
-      - delay:
-          seconds: 10
-      - action: persistent_notification.dismiss
-        data:
-          notification_id: "em_updating"
+        continue_on_error: true
       - if:
           - condition: template
-            value_template: "{{ update_result.returncode == 0 }}"
+            value_template: >
+              {{ update_result.returncode | default(-1) | int(-1) != 0 }}
         then:
+          - action: persistent_notification.dismiss
+            data:
+              notification_id: "em_updating"
           - action: persistent_notification.create
             data:
-              title: "✅ Energy Manager Reinstall Complete"
-              message: "Successfully reinstalled update. Ensure you reboot Home Assistant."
-              notification_id: "em_update_complete"
-        else:
-          - action: persistent_notification.create
-            data:
-              title: "❌ Energy Manager Reinstall Failed"
-              message: "Reinstall failed. Check the logs for details."
-              notification_id: "em_update_failed"
+              title: "❌ Energy Manager Reinstall Launch Failed"
+              message: >-
+                The reinstall could not be started.
+                {{ update_result.stderr | default('Check Home Assistant logs.') }}
+              notification_id: "em_update_result"
 
-  # === ENERGY_MANAGER_SCRIPTS_END ===
+  # === ENERGY_MANAGER_SCRIPTS_END === 

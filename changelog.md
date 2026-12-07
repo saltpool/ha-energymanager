@@ -1,23 +1,89 @@
 # Changelog
 
 <details open>
-<summary><strong>1.3.0 - 2026-10-xx</strong></summary>
+<summary><strong>2.1.0 - 2026-12-05</strong></summary>
 
 ### Added
+* Flexible Load Scheduler
+* FoxESS Support
+* PV Dashboard update
+  * Profiles have been replaced with tabs
+  * Up to eight tabs can be created for different views
+  * Individual Home Assistant users get their own PV Dashboard tabs
+* Energy Plan update
+  * 24h/48h/72h energy plan
+  * 24h/48h/72h price & curtailment forecast (wholesale up to 24h)
+  * 24h/48h/72h EV charging forecast
+* Power Boost enhancement
+* New dashboard cards, hidden by default
+  * Energy Consumption
+  * Battery Level Bar
+  * Battery Outlook
+  * System Limits
+  * Solar Headroom
+  * Solar Performance
+  * BOM Rain Radar
+  * Power Boost
+  * Load Scheduler
+* Marketplace Config-template-card, used for Energy Consumption Card on dashboard
+* Support for custom Marketplace repositories
+* Two new entities to track system purchase cost
+* Extra entity to track second purchase date
+* Net_monthly cost and profit entities
+* Additional battery support, for second inverter with a battery connected
+#### Changed
+* Removed Goodwe firmware update from being queried as it is not consistently supported over model type
+* Moved Update Available markdown card to be directly under Update Result entity card
+* Removed additional battery discharge card for PV Dashboard; not required
+* ApexCharts no longer installed through Marketplace, but manually.
+* Downgraded ApexCharts to 2.1.2 to meet licensing requirements (2.1.2 is MIT Licensed)
+#### Fixed
+* Added sensor.energy_manager_changelog to recorder exclusion
+* AlphaESS script update
+  * PV not displaying if using secondary modbus PV address
+  * Load not displaying if using secondary modbus PV address
+* Import and Export tallies should now report from each interval, even when value is the same as previous
+* Bug in Node-RED verifications where charge rate was incorrectly set at 100W instead of discharge rate being set at 100W
+* Resource requirements reduced/optimised for PV Dashboard Layout card
+* Fixed Goodwe Total Discharge Today, was set as Charge.
+
+</details>
+ 
+<details>
+<summary><strong>2.0.0 - 2026-11-14</strong></summary>
+
+### Added
+* New update method 
+  * Now via Github allowing community submissions
+  * Integration, Marketplace and App installation control and configuration
+  * Version control on integrations, Marketplace (ex HACS) and App components
+  * Forced reboot after any update
+  * Built in YAML syntax check
+  * Bootstap deployment method - the ability to deploy EM to vanilla OS without requiring a restoration
+  * Removal of backup restoration method for new deployments
+  * Automatic BOM configuration
+  * Minimum requirement: Home Assistant Core 2026.11+
+* Updated Energy Flow visual
+  * Includes weather animations
+  * Include EV charging animations
+* Updated PV Dashboard with configurable sections
+* Updated Pricing strategy configuration pages
 * New split news page. One column version specific, one for general information, and one for changelog
-* New update method via Github allowing community submissions
 * Safe-guard added for Flow Power users if EM tag detection file not present
 * All entities now YAML based (removal of UI entities via migration script)
-* Update script now manages HACS component addition/removal/forced version.
+* Update script now manages Marketplace component addition/removal/forced version.
 #### Changed
 * EV update - changed decisions to be made once per minute when EV is being charged. This gives a more granular reading for the solar_only and solar_preferred policies.
 * Sigenergy - EMS mode now on for self-consumption to fix issue found in firmware 116 & 117
 * Energy Plan - now supports EV charging forecast and past events (events card v3.5.1)
+* Goodwe_int charge_discharge power script split out from goodwe & goodwe_et
+* Goodwe_int startup behaviour now included, self-consumption on HA restart
 #### Fixed
 * Energy_manager_overview.yaml 24hr chart not showing, fixed
 * House load not calculated correctly in "Other\DIY" provider Node-RED
 * Bug where if export price (for Other\DIY) is for a 24hr period that it would fail to detect the period
 * Removal of "# Goodwe not supported" in em_scripts.yaml (current_reserved_soc_backup), was producing entry in system log
+* Sigenergy - fixed accumulated energy (charge/discharge) sensors in em_scripts.yaml
 
 </details>
 

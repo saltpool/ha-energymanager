@@ -1,9 +1,29 @@
 {
-  "version": "1.3.0",
-  "changelog": "Github release. <br>Always reboot Home Assistant after an update!",
+  "version": "2.1.0",
+  "changelog": "FoxESS support. Updated PV Dashboard framework. Various fixes.<br>Will include forced reboot!",
   "restart_required": true,
-  "generated_at": "2026-05-15T18:00:00Z",
+  "generated_at": "2026-10-27T18:00:00Z",
   "files": {
+    "integrations/README.md": {
+      "action": "replace",
+      "description": "Guide to adding user-owned Home Assistant configuration",
+      "new_in_version": "2.0.0"
+    },
+    "em_initial_states.csv": {
+      "action": "create",
+      "new_in_version": "2.0.0",
+      "description": "Initial helper states for new installations"
+    },
+    "scripts/em_initialise_states.py": {
+      "action": "replace",
+      "new_in_version": "1.2.0",
+      "description": "One-time Home Assistant helper initialisation"
+    },
+    "scripts/em_update_launcher.py": {
+      "action": "replace",
+      "description": "Launch Energy Manager updates inside Advanced SSH",
+      "new_in_version": "2.0.0"
+    },
     "configuration.yaml": {
       "action": "merge",
       "sections": [
@@ -13,7 +33,7 @@
         "SHELL_COMMANDS"
       ],
       "backup_current": true,
-      "new_in_version": "1.3.0",
+      "new_in_version": "2.0.0",
       "description": "Core configuration"
     },
     "integrations/em_automations.yaml": {
@@ -22,7 +42,7 @@
         "AUTOMATIONS"
       ],
       "backup_current": true,
-      "new_in_version": "1.3.0",
+      "new_in_version": "2.0.0",
       "description": "Energy Manager automations"
     },
     "integrations/em_scripts.yaml": {
@@ -31,7 +51,7 @@
         "SCRIPTS"
       ],
       "backup_current": true,
-      "new_in_version": "1.3.0",
+      "new_in_version": "2.0.0",
       "description": "Energy Manager scripts"
     },
     "integrations/em_group.yaml": {
@@ -40,7 +60,7 @@
         "GROUPS"
       ],
       "backup_current": true,
-      "new_in_version": "1.3.0",
+      "new_in_version": "1.2.0",
       "description": "Entity groups"
     },
     "integrations/em_templates.yaml": {
@@ -49,7 +69,7 @@
         "TEMPLATES"
       ],
       "backup_current": true,
-      "new_in_version": "1.3.0",
+      "new_in_version": "1.2.0",
       "description": "Template sensors"
     },
     "integrations/em_helpers.yaml": {
@@ -61,7 +81,7 @@
         "SHELL_COMMANDS"
       ],
       "backup_current": true,
-      "new_in_version": "1.3.0",
+      "new_in_version": "2.0.0",
       "description": "Core helper sensors"
     },
     "integrations/em_ui.yaml": {
@@ -70,7 +90,7 @@
         "UI"
       ],
       "backup_current": true,
-      "new_in_version": "1.3.0",
+      "new_in_version": "1.2.0",
       "description": "UI sensors"
     },
     "utility_meter.yaml": {
@@ -79,7 +99,7 @@
         "UTILITY_METERS"
       ],
       "backup_current": true,
-      "new_in_version": "1.3.0",
+      "new_in_version": "2.0.0",
       "description": "Utility meters"
     },
     "integrations/mqtt_sensors.yaml": {
@@ -88,369 +108,832 @@
         "MQTT_SENSORS"
       ],
       "backup_current": true,
-      "new_in_version": "1.3.0",
+      "new_in_version": "2.0.0",
       "description": "MQTT sensors"
     },
+    "integrations/em_solar_performance.yaml": {
+      "action": "replace",
+      "new_in_version": "2.1.0",
+      "description": "Solar Performace"
+    },  
     "sungrow_modbus.yaml.disabled": {
       "action": "replace",
       "description": "Sungrow modbus configuration",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "sigenergy_modbus.yaml.disabled": {
       "action": "replace",
       "description": "Sigenergy modbus configuration",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "alphaess_modbus.yaml.disabled": {
       "action": "replace",
       "description": "AlphaESS modbus configuration",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "goodwe_modbus.yaml.disabled": {
       "action": "replace",
       "description": "Goodwe modbus configuration",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "solaredge_modbus.yaml.disabled": {
       "action": "replace",
       "description": "SolarEdge modbus configuration",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
+    },
+    "foxess_modbus.yaml.disabled": {
+      "action": "replace",
+      "description": "FoxESS modbus configuration",
+      "backup_current": true,
+      "new_in_version": "2.1.0"
     },
     "fronius_modbus.yaml.disabled": {
       "action": "replace",
       "description": "Fronius modbus configuration",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
+    },
+    "modbus/modbus.yaml": {
+      "action": "create",
+      "description": "Default modbus, to be replaced if not Sungrow",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
     },
     "modbus/modbus_2.yaml": {
-      "action": "replace",
+      "action": "create",
       "description": "Template modbus file",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "automations.yaml": {
-      "action": "merge",
-      "sections": [
-        "AUTOMATIONS"
-      ],
+      "action": "create",
       "backup_current": true,
-      "description": "Clear EM-Managed automations, keep user automations",
-      "new_in_version": "1.3.0"
-    },
+      "description": "Home Assistant UI-managed automations; never overwrite existing file",
+      "new_in_version": "2.0.0"
+     },
     "scripts.yaml": {
-      "action": "merge",
-      "sections": [
-        "SCRIPTS"
-      ],
+      "action": "create",
       "backup_current": true,
-      "description": "Clear EM-Managed scripts, keep user scripts",
-      "new_in_version": "1.3.0"
-    },
+      "description": "Home Assistant UI-managed scripts; never overwrite existing file",
+      "new_in_version": "2.0.0"
+     },
     "group.yaml": {
-      "action": "merge",
-      "sections": [
-        "GROUPS"
-      ],
+      "action": "create",
       "backup_current": true,
-      "description": "Clear EM-Managed groups, keep user groups",
-      "new_in_version": "1.3.0"
-    },
-    "template.yaml": {
-      "action": "merge",
-      "sections": [
-        "TEMPLATES"
-      ],
-      "backup_current": true,
-      "description": "Clear EM-Managed templates, keep user templates",
-      "new_in_version": "1.3.0"
-    },
+      "description": "User groups; preserve existing file",
+      "new_in_version": "1.2.0"
+     },
+     "template.yaml": {
+       "action": "create",
+       "backup_current": true,
+       "description": "User templates and Additional PV Power sensor; preserve existing file",
+       "new_in_version": "2.0.0"
+     },
     "dashboards/energy_manager_costs.yaml": {
       "action": "replace",
       "description": "Costs dashboard",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "dashboards/energy_manager_overview.yaml": {
       "action": "replace",
       "description": "Overview dashboard",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "2.0.0"
     },
     "dashboards/energy_manager_pv.yaml": {
       "action": "replace",
       "description": "PV dashboard",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "2.0.0"
+    },
+    "dashboards/energy_manager_scheduler.yaml": {
+      "action": "replace",
+      "description": "Flexible Load Scheduler Dashboard",
+      "backup_current": true,
+      "new_in_version": "2.1.0"
+    }, 
+    "dashboards/energy_manager_cards.yaml": {
+      "action": "replace",
+      "description": "Shared Overview and Inverter card catalogue",
+      "backup_current": true,
+      "new_in_version": "2.1.0"
     },
     "dashboards/energy_manager_ev.yaml": {
       "action": "replace",
       "description": "EV dashboard",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "2.0.0"
+    },
+    "www/em-sidebar-initialiser.js": {
+      "action": "replace",
+      "description": "Sidebar Initialiser",
+      "backup_current": true,
+      "new_in_version": "2.1.0"
     },
     "www/energy-manager-settings.svg": {
-      "action": "replace",
+      "action": "remove",
       "description": "Energy Manager Settings Graphic",
-      "backup_current": true,
-      "new_in_version": "1.3.0"
+      "backup_current": false,
+      "new_in_version": "2.0.0"
     },
     "www/energy-manager-flowpower.svg": {
-      "action": "replace",
+      "action": "remove",
       "description": "Energy Manager Flow Power Graphic",
-      "backup_current": true,
-      "new_in_version": "1.3.0"
+      "backup_current": false,
+      "new_in_version": "1.2.0"
     },
     "www/energy-manager-globird.svg": {
-      "action": "replace",
+      "action": "remove",
       "description": "Energy Manager Globird Graphic",
-      "backup_current": true,
-      "new_in_version": "1.3.0"
+      "backup_current": false,
+      "new_in_version": "1.2.0"
+    },
+    "www/em-events-card.js": {
+      "action": "remove",
+      "description": "Energy Manager Events Card - Deprecated, now Marketplace",
+      "backup_current": false,
+      "new_in_version": "2.0.0"
     },
     "www/energy-flow-card.js": {
       "action": "replace",
       "description": "Energy Flow Javascript",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "2.0.0"
+    },
+    "www/cards/apexcharts-card.js": {
+      "action": "replace",
+      "description": "ApexCharts Card v2.2.4",
+      "backup_current": false,
+      "new_in_version": "2.1.0"
+    },
+    "www/cards/em-battery-bar-card.js": {
+      "action": "replace",
+      "description": "Energy Level Bar Card",
+      "backup_current": true,
+      "new_in_version": "2.1.0"
+    },
+    "www/cards/em-battery-outlook-card.js": {
+      "action": "replace",
+      "description": "Battery Outlook Card",
+      "backup_current": true,
+      "new_in_version": "2.1.0"
+    },
+    "www/cards/em-system-limits-card.js": {
+      "action": "replace",
+      "description": "System Limits Card",
+      "backup_current": true,
+      "new_in_version": "2.1.0"
+    },
+    "www/cards/em-solar-headroom-card.js": {
+      "action": "replace",
+      "description": "Solar Headroom Card",
+      "backup_current": true,
+      "new_in_version": "2.1.0"
+    },
+    "www/cards/em-flexible-load-scheduler-card.js": {
+      "action": "replace",
+      "description": "Flexible Load Scheduler",
+      "backup_current": true,
+      "new_in_version": "2.1.0"
+    },
+    "www/cards/em-upcoming-loads-card.js": {
+      "action": "replace",
+      "description": "Load Scheduler Card",
+      "backup_current": true,
+      "new_in_version": "2.1.0"
+    },
+    "www/cards/em-solar-performance-card.js": {
+      "action": "replace",
+      "description": "Solar Performance Card",
+      "backup_current": true,
+      "new_in_version": "2.1.0"
+    },
+    "www/cards/bom-radar-card.js": {
+      "action": "replace",
+      "description": "BOM Radar Card",
+      "backup_current": true,
+      "new_in_version": "2.1.0"
+    },
+    "www/cards/em-forecast-tabs.js": {
+      "action": "replace",
+      "description": "Forecast tabs",
+      "backup_current": true,
+      "new_in_version": "2.1.0"
     },
     "www/addon-iframe-card.js": {
       "action": "replace",
       "description": "Iframe Javascript",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "www/multiple-entity-row.js": {
       "action": "replace",
       "description": "Multiple Entity Row Javascript",
       "backup_current": true,
-      "new_in_version": "1.3.0"
-    },
-    "www/em-events-card.js": {
-      "action": "replace",
-      "description": "Energy Manager Events Card Javascript",
-      "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "www/energy-flow.svg": {
-      "action": "replace",
+      "action": "remove",
       "description": "Energy Flow Light Graphic",
-      "backup_current": true,
-      "new_in_version": "1.3.0"
+      "backup_current": false,
+      "new_in_version": "1.2.0"
     },
     "www/energy-flow-dark.svg": {
-      "action": "replace",
+      "action": "remove",
       "description": "Energy Flow Dark Graphic",
+      "backup_current": false,
+      "new_in_version": "1.2.0"
+    },
+     "www/energy-manager-wholesale-pricing-card.js": {
+      "action": "replace",
+      "description": "Energy Manager Wholesale Card Javascript",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "2.0.0"
+    },
+     "www/energy-manager-flow-power-pricing-card.js": {
+      "action": "replace",
+      "description": "Energy Manager Flow Power Card Javascript",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
+    },
+     "www/energy-manager-globird-pricing-card.js": {
+      "action": "replace",
+      "description": "Energy Manager GloBird Card Javascript",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
+    },
+    "www/energy-flow/brands/other.png": {
+      "action": "replace",
+      "description": "Other EV image",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
+    },
+    "www/energy-flow/brands/byd.png": {
+      "action": "replace",
+      "description": "BYD EV image",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
+    },
+    "www/energy-flow/brands/chery.png": {
+      "action": "replace",
+      "description": "Chery EV image",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
+    },
+    "www/energy-flow/brands/geely.png": {
+      "action": "replace",
+      "description": "Geely EV image",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
+    },
+    "www/energy-flow/brands/jaecoo.png": {
+      "action": "replace",
+      "description": "Jaecoo EV image",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
+    },
+    "www/energy-flow/brands/kia.png": {
+      "action": "replace",
+      "description": "Kia EV image",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
+    },
+    "www/energy-flow/brands/mg.png": {
+      "action": "replace",
+      "description": "MG EV image",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
+    },
+    "www/energy-flow/brands/tesla.png": {
+      "action": "replace",
+      "description": "Tesla EV image",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
+    },
+    "www/energy-flow/brands/zeekr.png": {
+      "action": "replace",
+      "description": "Zeekr EV image",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
+    },
+    "www/energy-flow-house.png": {
+      "action": "replace",
+      "description": "Default Energy Flow image",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
+    },    
+    "www/energy-flow/weather/weather-cloud.png": {
+      "action": "replace",
+      "description": "Energy Flow Clouds",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
+    },
+      "www/energy-flow/weather/weather-sun.png": {
+      "action": "replace",
+      "description": "Energy Flow Sun",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
+    },
+    "www/energy-flow/weather/weather-rain.png": {
+      "action": "replace",
+      "description": "Energy Flow Rain",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
+    },
+      "www/energy-flow/weather/weather-storm-cloud.png": {
+      "action": "replace",
+      "description": "Energy Flow Storm Clouds",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
     },
     "www/icons/chev_down_1_circle_white.svg": {
       "action": "replace",
       "description": "Flow Power Graphic",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "www/icons/chev_down_2_circle_white.svg": {
       "action": "replace",
       "description": "Flow Power Graphic",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "www/icons/chev_down_3_circle_white.svg": {
       "action": "replace",
       "description": "Flow Power Graphic",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "www/icons/chev_up_1_circle_white.svg": {
       "action": "replace",
       "description": "Flow Power Graphic",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "www/icons/chev_up_2_circle_white.svg": {
       "action": "replace",
       "description": "Flow Power Graphic",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "www/icons/chev_up_3_circle_white.svg": {
       "action": "replace",
       "description": "Flow Power Graphic",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "www/icons/line_circle_white.svg": {
       "action": "replace",
       "description": "Flow Power Graphic",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "www/icons/question_circle_white.svg": {
       "action": "replace",
       "description": "Flow Power Graphic",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
+    },
+    "www/energy-manager-layout.js": {
+      "action": "replace",
+      "description": "PV Dashboard Layout",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
     },
     "scripts/update_checker.py": {
       "action": "replace",
       "description": "Update checker",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "2.0.0"
+    },
+    "scripts/em_updater_bootstrap.py": {
+      "action": "replace",
+      "description": "Bootstrap latest updater scripts before checking or installing",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
     },
     "scripts/check_energy_manager_updates.py": {
       "action": "replace",
       "description": "Update checker v2",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "2.0.0"
     },
     "scripts/file_merger.py": {
       "action": "replace",
       "description": "Improved file merger with better conflict resolution",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "2.0.0"
     },
     "scripts/entity_manager.py": {
       "action": "replace",
       "description": "Updated entity manager with new API support",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "2.0.0"
     },
     "scripts/perform_energy_manager_update.py": {
       "action": "replace",
       "description": "Main Updater Script",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "2.0.0"
     },
-    "scripts/hacs_manager.py": {
+    "scripts/em_apps_manager.py": {
       "action": "replace",
-      "description": "HACS Updater Script",
+      "description": "Supervisor Apps reconciliation",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "2.0.0"
+    },
+    "scripts/marketplace_manager.py": {
+      "action": "replace",
+      "description": "Marketplace Component Manager",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
+    },
+    "scripts/em_post_reboot.py": {
+      "action": "replace",
+      "description": "Post-reboot Configuration Script",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
+    },
+    "scripts/em_statistics_repair.py": {
+      "action": "replace",
+      "description": "Grid price statistics metadata repair",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
+    },
+    "scripts/configure_em_integrations.py": {
+      "action": "replace",
+      "description": "Integration Configuration Script",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
     },
     "scripts/em_grafana_setup.py": {
       "action": "replace",
       "description": "Grafana Setup Script",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "scripts/em_victoriametrics_setup.py": {
       "action": "replace",
       "description": "Victoria Metrics Setup Script",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "scripts/fix_entity_registry_and_restart.py": {
       "action": "replace",
       "description": "Costings entity registry fix",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "2.0.0"
     },
     "/share/grafana/provisioning/dashboards/dashboards.yaml": {
       "action": "replace",
       "description": "Grafana dashboards",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "/share/grafana/provisioning/datasources/datasources.yaml": {
       "action": "replace",
       "description": "Grafana datasources",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "dashboards/grafana_energymanager.yaml": {
       "action": "replace",
       "description": "Energy Manager grafrana dashboard",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "/share/grafana/dashboards/energymanager.json": {
       "action": "replace",
       "description": "Main Energy Manager Dashboard",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "/share/grafana/dashboards/energymanager-mobile.json": {
       "action": "replace",
       "description": "Main Energy Manager Dashboard Mobile",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "/share/grafana/dashboards/energymanager-fp.json": {
       "action": "replace",
       "description": "Main Energy Manager Dashboard Flow Power",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "/share/grafana/dashboards/energymanager-fp-mobile.json": {
       "action": "replace",
       "description": "Energy Profitability Dashboard Flow Power Mobile",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "/share/grafana/dashboards/energymanager-gb.json": {
       "action": "replace",
       "description": "Main Energy Manager Dashboard Globird",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "/share/grafana/dashboards/energymanager-gb-mobile.json": {
       "action": "replace",
       "description": "Energy Profitability Dashboard Glowbird Mobile",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "/share/grafana/dashboards/energymanager-other.json": {
       "action": "replace",
       "description": "Main Energy Manager Dashboard Other",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "/share/grafana/dashboards/energymanager-other-mobile.json": {
       "action": "replace",
       "description": "Energy Profitability Dashboard Other Mobile",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
     },
     "/share/power_load_excluded_sensors.txt": {
       "action": "replace",
       "description": "Sensors to be excluded from Power Load",
       "backup_current": true,
-      "new_in_version": "1.3.0"
+      "new_in_version": "1.2.0"
+    },
+    "custom_components/em_dashboard_layout/__init__.py": {
+      "action": "replace",
+      "description": "Dashboard Layout Component",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
+    },
+    "custom_components/em_dashboard_layout/tabs.py": {
+      "action": "replace",
+      "description": "Per-user Energy Manager dashboard tab storage",
+      "new_in_version": "2.1.0"
+    },
+    "custom_components/em_dashboard_layout/manifest.json": {
+      "action": "replace",
+      "description": "Manifest for Dashboard Layout Component",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
+    },
+    "custom_components/em_dashboard_layout/brand/icon.png": {
+      "action": "replace",
+      "description": "Energy Manager Logo",
+      "backup_current": false,
+      "new_in_version": "2.0.0"
+    },
+    "custom_components/em_flexible_load_scheduler/__init__.py": {
+      "action": "replace",
+      "description": "Flexible Load Scheduler Component",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
+    },
+    "custom_components/em_flexible_load_scheduler/planner.py": {
+      "action": "replace",
+      "description": "Flexible Load Planner",
+      "new_in_version": "2.1.0"
+    },
+    "custom_components/em_flexible_load_scheduler/automation_filter.py": {
+      "action": "replace",
+      "description": "Flexible Load Scheduler Automation Filter",
+      "new_in_version": "2.1.0"
+    },    
+    "custom_components/em_flexible_load_scheduler/manifest.json": {
+      "action": "replace",
+      "description": "Manifest for Flexible Load Scheduler Component",
+      "backup_current": true,
+      "new_in_version": "2.0.0"
+    },
+    "custom_components/em_flexible_load_scheduler/brand/icon.png": {
+      "action": "replace",
+      "description": "Energy Manager Logo",
+      "backup_current": false,
+      "new_in_version": "2.0.0"
+    },
+    ".energy_manager/layout_profiles/v2.json": {
+      "action": "replace",
+      "description": "Bundled v2 dashboard layout",
+      "backup_current": false,
+      "new_in_version": "2.0.0"
+    },
+    ".energy_manager/layout_profiles/v1.json": {
+      "action": "replace",
+      "description": "Bundled v1 dashboard layout",
+      "backup_current": false,
+      "new_in_version": "2.0.0"
     }
   },
   "lovelace_resources": [
     {
     "url": "/local/energy-flow-card.js",
     "type": "module",
-    "new_in_version": "1.3.0"
+    "new_in_version": "2.0.0"
     },
     {
     "url": "/local/addon-iframe-card.js",
     "type": "module",
-    "new_in_version": "1.3.0"
+    "new_in_version": "1.2.0"
     },
     {
     "url": "/local/multiple-entity-row.js",
     "type": "module",
-    "new_in_version": "1.3.0"
+    "new_in_version": "1.2.0"
     },
     {
-    "url": "/local/em-events-card.js",
+    "url": "/local/energy-manager-wholesale-pricing-card.js",
     "type": "module",
-    "new_in_version": "1.3.0"
+    "new_in_version": "2.0.0"
+    },
+    {
+    "url": "/local/energy-manager-flow-power-pricing-card.js",
+    "type": "module",
+    "new_in_version": "2.0.0"
+    },
+    {
+    "url": "/local/energy-manager-globird-pricing-card.js",
+    "type": "module",
+    "new_in_version": "2.0.0"
+    },
+    {
+    "url": "/local/energy-manager-layout.js",
+    "type": "module",
+    "new_in_version": "2.0.0"
+    },
+    {
+    "url": "/local/cards/apexcharts-card.js",
+    "type": "module",
+    "new_in_version": "2.1.0"
+    },
+    {
+    "url": "/local/cards/em-battery-bar-card.js",
+    "action": "module",
+    "new_in_version": "2.1.0"
+    },
+    {
+    "url": "/local/cards/em-battery-outlook-card.js",
+    "action": "module",
+    "new_in_version": "2.1.0"
+    },
+    {
+    "url": "/local/cards/em-system-limits-card.js",
+    "action": "module",
+    "new_in_version": "2.1.0"
+    },
+    {
+    "url": "/local/cards/em-solar-headroom-card.js",
+    "action": "module",
+    "new_in_version": "2.1.0"
+    },
+    {
+    "url": "/local/cards/em-flexible-load-scheduler-card.js",
+    "action": "module",
+    "new_in_version": "2.1.0"
+    },
+    {
+    "url": "/local/cards/em-upcoming-loads-card.js",
+    "action": "module",
+    "new_in_version": "2.1.0"
+    },
+    {
+    "url": "/local/cards/em-solar-performance-card.js",
+    "action": "module",
+    "new_in_version": "2.1.0"
+    },
+    {
+    "url": "/local/cards/bom-radar-card.js",
+    "action": "module",
+    "new_in_version": "2.1.0"
+    },
+    {
+    "url": "/local/cards/em-forecast-tabs.js",
+    "action": "module",
+    "new_in_version": "2.1.0"
+    },  
+    {
+    "url": "/local/em-events-card.js",
+    "action": "remove",
+    "new_in_version": "2.0.0"
     }
-    ],
+  ],
   "nodered_flows": {
     "download_url": "nodered/flows.json",
     "description": "Updated Node-RED flows",
     "backup_current": true,
-    "new_in_version": "1.3.0"
+    "new_in_version": "2.0.0"
   },
-  "hacs_components": [
+"apps": [
+   {
+    "slug":"a0d7b954_ssh", 
+    "version":"latest", 
+    "boot":"auto", 
+    "watchdog":true, 
+    "auto_update":false,
+    "ingress_panel":false, 
+    "options": {
+      "zsh":true,
+      "share_sessions":false,
+      "packages":[],
+      "init_commands":[]
+    }
+  },
+  {
+    "slug":"a0d7b954_vscode", 
+    "version":"latest", 
+    "boot":"auto", 
+    "watchdog":true, 
+    "auto_update":false, 
+    "ingress_panel":true, 
+    "options": {
+    "packages":[],
+    "init_commands":[]
+    }
+  },
+  {
+    "slug":"core_mosquitto", 
+    "version":"latest", 
+    "boot":"auto", 
+    "watchdog":true, 
+    "auto_update":false, 
+    "ingress_panel":false, 
+    "options": {
+      "log_dest":[],
+      "log_type":[],
+      "require_certificate":false, 
+      "certfile":"fullchain.pem",
+      "keyfile":"privkey.pem",
+      "customize": {
+        "active":false,
+        "folder":"mosquitto"
+      }
+    }
+  },
+  {
+    "slug":"a0d7b954_nodered", 
+    "version":"latest", 
+    "boot":"auto", 
+    "watchdog":true, 
+    "auto_update":false, 
+    "ingress_panel":false, 
+    "options": {
+      "theme":"default",
+      "ssl":false,
+      "certfile":"",
+      "keyfile":"", 
+      "system_packages":[],
+      "npm_packages":[],
+      "init_commands":[]
+    }
+  },
+  {
+    "slug":"1bd4a9fb_victoria_metrics",
+    "version":"latest", 
+    "boot":"auto", 
+    "watchdog":true, 
+    "auto_update":false, 
+    "ingress_panel":false, 
+    "options":{
+      "retention":"60d",
+      "additionalArguments":"",
+      "enableHTTPAuth":false, 
+      "enablePrometheusScrape":true,
+      "prometheusScrapeHTTPS":false, 
+      "prometheusScrapeInterval":"15s",
+      "prometheusScrapeTimeout":"10s", 
+      "homeassistantUrl":"homeassistant:8123"
+    }
+  },
+  {
+    "slug":"a0d7b954_grafana", 
+    "version":"latest", 
+    "boot":"auto", 
+    "watchdog":true, 
+    "auto_update":false, 
+    "ingress_panel":false, 
+    "options":{
+      "plugins":["victoriametrics-metrics-datasource"],
+      "custom_plugins":[], 
+      "env_vars":[{
+        "name":"GF_SECURITY_ALLOW_EMBEDDING","value":"true"}, 
+        {
+          "name":"GF_PATHS_PROVISIONING",
+          "value":"/share/grafana/provisioning"
+        }
+      ], 
+      "ssl":true,
+      "certfile":"fullchain.pem",
+      "keyfile":"privkey.pem"
+    }
+  }
+],
+  "nodered_dependencies": {
+    "node-red-contrib-sun-position": "3.0.0-alpha2",
+    "node-red-contrib-time-switch": "1.1.7",
+    "node-red-contrib-traffic": "0.2.1"
+  },
+  "marketplace_components": [
     {
       "repository": "thomasloven/lovelace-state-switch",
       "type": "plugin",
@@ -482,12 +965,6 @@
       "version": "latest"
     },
     {
-      "repository": "selvalt7/modern-circular-gauge",
-      "type": "plugin",
-      "action": "install",
-      "version": "latest"
-    },
-    {
       "repository": "Makin-Things/platinum-weather-card",
       "type": "plugin",
       "action": "remove",
@@ -502,9 +979,15 @@
     {
       "repository": "RomRider/apexcharts-card",
       "type": "plugin",
+      "action": "remove",
+      "local_path": "www/community/apexcharts-card"
+    },
+    {
+      "repository": "Roving-Ronin/EMS-Events-Card",
+      "type": "plugin",
       "action": "install",
       "version": "latest"
-    },
+    },   
     {
       "repository": "BJReplay/ha-solcast-solar",
       "type": "integration",
@@ -516,7 +999,51 @@
       "type": "plugin",
       "action": "install",
       "version": "latest"
-    }
+    },
+    {
+      "repository": "selvalt7/modern-circular-gauge",
+      "type": "plugin",
+      "action": "install",
+      "version": "latest"
+    },
+    {
+      "repository": "benct/lovelace-multiple-entity-row",
+      "type": "plugin",
+      "action": "install",
+      "version": "latest"
+    },
+    {
+      "repository": "mletenay/home-assistant-goodwe-inverter",
+      "type": "integration",
+      "action": "install",
+      "version": "latest",
+      "confirm_replace_built_in": true
+    },
+    {
+      "repository": "lbbrhzn/ocpp",
+      "type": "integration",
+      "action": "install",
+      "version": "latest"
+    },
+    {
+      "repository": "francois-le-ko4la/lovelace-entity-progress-card",
+      "type": "plugin",
+      "action": "install",
+      "version": "latest"
+    },
+    {
+      "repository": "iantrich/config-template-card",
+      "type": "plugin",
+      "action": "install",
+      "version": "latest"
+    },
+    {
+      "repository": "nathanmarlor/foxess_modbus",
+      "type": "integration",
+      "action": "install",
+      "version": "latest",
+      "custom_repository": true
+    }   
   ]
 }
                                

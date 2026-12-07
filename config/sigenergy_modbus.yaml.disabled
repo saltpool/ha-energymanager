@@ -329,6 +329,16 @@
       # 0 : Disabled
       # 1 : Enabled
 
+    - name: "sigenergy_global_limit_enable"         #  Sigenergy name - Remote EMS power limit global enable. Added SPC117 firmware.
+      device_address: 247
+      address: 40162
+      input_type: input
+      data_type: uint16
+      state_class: measurement
+      scan_interval: 30
+      # 0 : Disabled
+      # 1 : Enabled
+
     - name: "sigenergy_pv_max_power_limit"
       device_address: 247
       address: 40036 
