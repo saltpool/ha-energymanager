@@ -1,4 +1,3 @@
-/* Energy Manager Layout Manager v9.3.0 — per-device columns and card positions */
 (() => {
   const TAG = 'energy-manager-layout';
   if (customElements.get(TAG)) return;
@@ -50,6 +49,14 @@ energy-manager-layout .em-tile.em-dragging{opacity:.4}
 energy-manager-layout .em-width-handle{display:none;position:absolute;right:-5px;top:30px;bottom:0;width:12px;z-index:4;cursor:ew-resize;touch-action:none;align-items:center;justify-content:center}
 energy-manager-layout .em-editing .em-width-handle{display:flex}
 energy-manager-layout .em-width-handle::after{content:"";width:4px;height:32px;border-radius:4px;background:var(--primary-color,#03a9f4);opacity:.75}
+energy-manager-layout .em-width-handle.em-left{left:-5px;right:auto}
+energy-manager-layout .em-spanning{display:block;position:relative}
+energy-manager-layout .em-spanning .em-column{position:absolute;top:0;bottom:0;pointer-events:none}
+energy-manager-layout .em-spanning .em-row,energy-manager-layout .em-spanning .em-drop-end{position:absolute;pointer-events:auto}
+energy-manager-layout .em-spanning .em-column-notices{display:flex;flex-direction:column}
+energy-manager-layout .em-spanning .em-column-notices>.em-row{position:static}
+energy-manager-layout .em-resize-preview{position:absolute;z-index:8;border:2px dashed var(--primary-color,#03a9f4);background:rgba(3,169,244,.08);border-radius:7px;pointer-events:none;display:flex;align-items:flex-start;justify-content:center;color:var(--primary-text-color);font-size:12px;padding:6px}
+energy-manager-layout .em-span-select{font:inherit;max-width:75px;min-width:0;color:var(--primary-text-color);background:var(--card-background-color,#242424);border:1px solid var(--divider-color,#666);border-radius:4px}
 energy-manager-layout .em-tile.em-resizing{outline:1px dashed var(--primary-color,#03a9f4);outline-offset:2px}
 energy-manager-layout .em-tile.em-resizing .em-width-handle::after{opacity:1}
 
@@ -67,7 +74,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
   const DEFAULT_DEVICE_COLUMNS={tablet:2,mobile:1};
   const validDeviceColumns=v=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===2&&validColumns(v.tablet)&&validColumns(v.mobile);
   const deviceColumns=(v,fallback)=>validDeviceColumns(v)?{tablet:v.tablet,mobile:v.mobile}:{tablet:fallback,mobile:fallback};
-  const validDeviceLayouts=v=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(d=>['tablet','mobile'].includes(d)&&v[d]!==null&&typeof v[d]==='object'&&!Array.isArray(v[d])&&Object.keys(v[d]).length<=500&&Object.entries(v[d]).every(([id,p])=>id.length>0&&id.length<=120&&p!==null&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).length===2&&Number.isInteger(p.col)&&p.col>=0&&p.col<MAX_COLUMNS&&Number.isInteger(p.order)&&p.order>=0&&p.order<=1000));
+  const validDeviceLayouts=v=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(d=>['tablet','mobile'].includes(d)&&v[d]!==null&&typeof v[d]==='object'&&!Array.isArray(v[d])&&Object.keys(v[d]).length<=500&&Object.entries(v[d]).every(([id,p])=>id.length>0&&id.length<=120&&p!==null&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).every(k=>['col','order','span','width'].includes(k))&&(p.span===undefined||validColumns(p.span))&&(p.width===undefined||Number.isInteger(p.width)&&p.width>=1&&p.width<=12)&&Number.isInteger(p.col)&&p.col>=0&&p.col<MAX_COLUMNS&&Number.isInteger(p.order)&&p.order>=0&&p.order<=1000));
   const el=(tag,cls='',value)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(value!==undefined)node.textContent=value;return node;};
   const button=(label,fn)=>{const node=el('button','',label);node.type='button';node.addEventListener('click',fn);return node;};
   class Layout extends HTMLElement {
@@ -121,6 +128,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       window.removeEventListener('resize',this._onViewportChange);
       if(this._scrollFrame!==null){cancelAnimationFrame(this._scrollFrame);this._scrollFrame=null;}
       this._generation++;this._fetching=false;
+      this._placementObserver?.disconnect();if(this._placementFrame!=null)cancelAnimationFrame(this._placementFrame);this._placementFrame=null;
       this._releaseAll();this.replaceChildren();
     }
     _ensureProfiles(){
@@ -216,7 +224,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
     }
     _defaultWidth(i){const v=Number(this._configs[i]?.view_layout?.em_width);return Number.isInteger(v)?Math.max(1,Math.min(12,v)):12;}
     _inverterCardIds(){return new Set(this._configs.map(c=>c.view_layout||{}).filter(v=>v.em_default_tab==='inverter').map(v=>v.em_duplicate_of||v.em_id).filter(Boolean));}
-    _state(i){const m=this._meta(i),s=this._layout[m.id]||{};const col=Number.isInteger(s.col)?s.col:m.defaultColumn;const order=Number.isInteger(s.order)?s.order:m.defaultOrder;const inverterDefault=this._activeProfile==='inverter'&&this._inverterCardIds().has(m.id);return{col:Math.max(0,Math.min(this._baseColumnCount()-1,col)),order, width:(Number.isInteger(s.width)&&s.width>=1&&s.width<=12?s.width:this._defaultWidth(i)),hidden:!m.required&&(typeof s.hidden==='boolean'?s.hidden:(inverterDefault?false:this._configs[i]?.view_layout?.em_hidden===true)),hidden_devices:!m.required&&Array.isArray(s.hidden_devices)?s.hidden_devices.filter(v=>['desktop','tablet','mobile'].includes(v)):[],locked:typeof s.locked==='boolean'?s.locked:this._configs[i]?.view_layout?.em_locked===true,lock_device:['desktop','tablet','mobile'].includes(s.lock_device)?s.lock_device:null};}
+    _state(i){const m=this._meta(i),s=this._layout[m.id]||{};const col=Number.isInteger(s.col)?s.col:m.defaultColumn;const order=Number.isInteger(s.order)?s.order:m.defaultOrder;const inverterDefault=this._activeProfile==='inverter'&&this._inverterCardIds().has(m.id);return{col:Math.max(0,Math.min(this._baseColumnCount()-1,col)),order,span:validColumns(s.span)?s.span:1, width:(Number.isInteger(s.width)&&s.width>=1&&s.width<=12?s.width:this._defaultWidth(i)),hidden:!m.required&&(typeof s.hidden==='boolean'?s.hidden:(inverterDefault?false:this._configs[i]?.view_layout?.em_hidden===true)),hidden_devices:!m.required&&Array.isArray(s.hidden_devices)?s.hidden_devices.filter(v=>['desktop','tablet','mobile'].includes(v)):[],locked:typeof s.locked==='boolean'?s.locked:this._configs[i]?.view_layout?.em_locked===true,lock_device:['desktop','tablet','mobile'].includes(s.lock_device)?s.lock_device:null};}
     _selectedIds(tab){
       const canonical=new Map(this._configs.map(c=>[c.view_layout?.em_id,c.view_layout?.em_duplicate_of||c.view_layout?.em_id]));
       if(Array.isArray(tab?.selected))return new Set(tab.selected.map(id=>canonical.get(id)||id));
@@ -260,6 +268,46 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         return {...item,col:p?p.col%count:(count<=base?item.state.col%count:index%count),custom:!!p,order:p?p.order:index,sourceCol:p?p.col:0};
       });
       return projected.filter(item=>item.col===col).sort((a,b)=>Number(b.custom)-Number(a.custom)||a.sourceCol-b.sourceCol||a.order-b.order||a.i-b.i).map(item=>item.i);
+    }
+    _geometry(i,col,device=this._viewDevice()){
+      const state=this._state(i),p=device==='desktop'?null:this._deviceLayouts()[device]?.[this._meta(i).id];
+      const span=device==='desktop'?state.span:(validColumns(p?.span)?p.span:1);
+      return {col,span:Math.min(span,this._columnCount(device)-col),width:Number.isInteger(p?.width)&&p.width>=1&&p.width<=12?p.width:state.width};
+    }
+    _setGeometry(i,col,span,width,before=null){
+      if(!this._editing||!this._canArrange()||this._profileBusy||this._state(i).locked)return;
+      const count=this._columnCount(),device=this._viewDevice(),desktop=device==='desktop';
+      if(!Number.isInteger(col)||col<0||col>=count||!validColumns(span)||col+span>count||!Number.isInteger(width)||width<1||width>12)return;
+      const oldCol=this._columnIds().find(c=>this._ordered(c).includes(i));
+      if(oldCol===undefined)return;
+      const old=this._geometry(i,oldCol),snapshot=this._snapshot(),id=this._meta(i).id;
+      if(oldCol===col&&old.span===span&&old.width===width)return;
+      if(oldCol!==col){
+        const previous=this._columnIds().map(c=>this._ordered(c,desktop));
+        const all=previous.map(arr=>arr.filter(index=>index!==i));
+        const dest=all[col],pos=before===null?dest.length:dest.indexOf(before);
+        dest.splice(pos<0?dest.length:pos,0,i);
+        for(let c=0;c<all.length;c++)for(const locked of previous[c].filter(idx=>this._state(idx).locked)){
+          if(all[c].indexOf(locked)!==previous[c].indexOf(locked)){this._error='A locked card prevents this resize.';this._render();return;}
+        }
+        if(desktop)all.forEach((arr,c)=>arr.forEach((index,order)=>{this._layout[this._meta(index).id]={...this._state(index),col:c,order};}));
+        else{
+          const layouts=this._deviceLayouts(),positions=Object.assign(Object.create(null),layouts[device]||{});
+          all.forEach((arr,c)=>arr.forEach((index,order)=>{const key=this._meta(index).id;positions[key]={...positions[key],col:c,order};}));
+          this._activeTab().device_layouts={...layouts,[device]:positions};
+        }
+      }
+      if(desktop)this._layout[id]={...this._state(i),col,span,width};
+      else{
+        const layouts=this._deviceLayouts(),positions=Object.assign(Object.create(null),layouts[device]||{});
+        if(!Object.hasOwn(positions,id)){
+          this._ordered(col).forEach((index,order)=>{const key=this._meta(index).id;positions[key]={...positions[key],col,order};});
+        }
+        positions[id]={...positions[id],col,order:positions[id]?.order??0,span,width};
+        this._activeTab().device_layouts={...layouts,[device]:positions};
+      }
+      this._error='';
+      if(this._record(snapshot)){this._render();this._save();}
     }
     _history(){
       if(!this._histories.has(this._activeProfile))this._histories.set(this._activeProfile,{undo:[],redo:[]});
@@ -305,12 +353,11 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       for(const {node,top,left} of snapshot.result){
         if(node.isConnected){node.scrollTop=top;node.scrollLeft=left;}
       }
-      // Home Assistant can scroll its dashboard in a shadow-root container;
-      // restoring window.scrollY alone does not cover that case.
       if(window.scrollX!==snapshot.windowX||window.scrollY!==snapshot.windowY)
         window.scrollTo(snapshot.windowX,snapshot.windowY);
     }
     _render(){if(!this.isConnected||!this._config)return;
+      this._placementObserver?.disconnect();if(this._placementFrame!=null)cancelAnimationFrame(this._placementFrame);this._placementFrame=null;
       this._eligibility=this._eligibilitySignature();
       if(this._scrollFrame!==null){cancelAnimationFrame(this._scrollFrame);this._scrollFrame=null;}
       if(!this._hass||!this._profilesReady){
@@ -422,53 +469,131 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         panel.append(options);root.append(panel);
       }
       const canArrange=this._editing&&this._canArrange();
-      const columns=el('div','em-columns');columns.style.setProperty('--em-columns',String(this._columnCount()));root.append(columns);for(let col=0;col<this._columnCount();col++){const column=el('div','em-column');column.dataset.column=String(col);columns.append(column);
+      const columns=el('div','em-columns');columns.style.setProperty('--em-columns',String(this._columnCount()));root.append(columns);
+      const count=this._columnCount(),lists=this._columnIds().map(col=>this._ordered(col));
+      const spanning=lists.some((items,col)=>items.some(i=>this._geometry(i,col).span>1));
+      if(spanning)columns.classList.add('em-spanning');
+      const rows=Array.from({length:count},()=>[]);
+      const bottoms=[];
+      for(let col=0;col<count;col++){
+        const column=el('div','em-column');column.dataset.column=String(col);columns.append(column);
         const fixed=this._fixed(col);
-        if(fixed.length){const noticeArea=el('div','em-column-notices');column.append(noticeArea);for(const i of fixed){const tile=el('div','em-row'),slot=el('div','em-card');slot.style.gridColumn=`span ${this._defaultWidth(i)}`;this._mountCard(i,slot);tile.append(slot);noticeArea.append(tile);}}
-        const items=this._ordered(col);let row=[],used=0;
-        const flush=()=>{if(!row.length)return;const rowEl=el('div','em-row');rowEl.dataset.column=String(col);rowEl.dataset.before=String(row[0]);for(const idx of row){const state=this._state(idx),m=this._meta(idx),tile=el('div','em-tile');tile.style.gridColumn=`span ${state.width}`;tile.dataset.id=m.id;const head=el('div','em-edithead'),grip=el('span','em-grip','⠿');grip.title=state.locked?'Unlock this card to move it':canArrange?'Drag this card':'Customise to move this card';grip.draggable=canArrange&&!state.locked;if(state.locked||!canArrange)grip.classList.add('em-locked');head.append(grip,el('span','em-title',m.name));if(this._editing){const lock=button(state.locked?'🔒 Locked':'🔓 Lock',()=>this._update(idx,{locked:!this._state(idx).locked,lock_device:this._state(idx).locked?null:this._viewDevice()}));lock.title=state.locked?'Allow this card to be moved or resized':'Prevent moving and resizing this card';if(state.locked)lock.classList.add('em-locked-button');head.append(lock);}if(!m.required&&!(state.locked&&state.lock_device===this._viewDevice()))head.append(button('Hide',()=>this._hideOnCurrentDevice(idx)));const body=el('div','em-card');this._mountCard(idx,body);const companion=this._companion(idx);if(this._eligible(idx)&&companion>=0)this._mountCard(companion,body);tile.append(head,body);
-          if(this._editing&&!state.locked){const handle=el('div','em-width-handle');handle.title='Drag horizontally to change width';handle.setAttribute('role','separator');handle.setAttribute('aria-label',`Resize ${m.name} horizontally`);tile.append(handle);this._wireResize(handle,tile,idx,col);}
-          rowEl.append(tile);
-          if(canArrange&&!state.locked){grip.addEventListener('dragstart',event=>{this._drag=idx;tile.classList.add('em-dragging');event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',m.id);});grip.addEventListener('dragend',()=>{tile.classList.remove('em-dragging');this._drag=null;});}
-        }column.append(rowEl);if(canArrange)this._wireDrop(rowEl,col,row[0]);row=[];used=0;};
-        for(const i of items){const w=this._state(i).width;if(used+w>12)flush();row.push(i);used+=w;if(used>=12)flush();}flush();if(canArrange){const bottom=el('div','em-drop-end','Drop here to place at bottom of column');column.append(bottom);this._wireDrop(bottom,col,null);}}
-      if(this._editing)root.append(el('p','em-hint',`Drag ⠿ to arrange ${this._viewDevice()} cards. Tablet and mobile positions are saved independently; desktop remains the default for unarranged devices. Widths and locks are shared. Undo and Redo apply to this tab (up to 40 steps).`));
+        if(fixed.length){
+          const noticeArea=el('div','em-column-notices');column.append(noticeArea);
+          for(const i of fixed){const tile=el('div','em-row'),slot=el('div','em-card');slot.style.gridColumn='span '+this._defaultWidth(i);this._mountCard(i,slot);tile.append(slot);noticeArea.append(tile);}
+          if(spanning){noticeArea.classList.add('em-row');for(const child of noticeArea.children){child.style.position='static';}rows[col].push({node:noticeArea,span:1});}
+        }
+        let row=[],used=0,rowSpan=1;
+        const flush=()=>{
+          if(!row.length)return;
+          const rowEl=el('div','em-row');rowEl.dataset.column=String(col);rowEl.dataset.before=String(row[0]);
+          for(const idx of row){
+            const geometry=this._geometry(idx,col);
+            const state=this._state(idx),m=this._meta(idx),tile=el('div','em-tile');tile.style.gridColumn=`span ${geometry.width}`;tile.dataset.id=m.id;const head=el('div','em-edithead'),grip=el('span','em-grip','⠿');grip.title=state.locked?'Unlock this card to move it':canArrange?'Drag this card':'Customise to move this card';grip.draggable=canArrange&&!state.locked;if(state.locked||!canArrange)grip.classList.add('em-locked');head.append(grip,el('span','em-title',m.name));if(this._editing&&!state.locked&&this._columnCount()>1){const select=el('select','em-span-select');select.setAttribute('aria-label','Column span for '+m.name);for(let n=1;n<=this._columnCount()-col;n++){const opt=el('option','',n+' col');opt.value=String(n);select.append(opt);}select.value=String(geometry.span);select.addEventListener('change',()=>this._setGeometry(idx,col,Number(select.value),Number(select.value)>1?12:geometry.width));head.append(select);}if(this._editing){const lock=button(state.locked?'🔒 Locked':'🔓 Lock',()=>this._update(idx,{locked:!this._state(idx).locked,lock_device:this._state(idx).locked?null:this._viewDevice()}));lock.title=state.locked?'Allow this card to be moved or resized':'Prevent moving and resizing this card';if(state.locked)lock.classList.add('em-locked-button');head.append(lock);}if(!m.required&&!(state.locked&&state.lock_device===this._viewDevice()))head.append(button('Hide',()=>this._hideOnCurrentDevice(idx)));const body=el('div','em-card');this._mountCard(idx,body);const companion=this._companion(idx);if(this._eligible(idx)&&companion>=0)this._mountCard(companion,body);tile.append(head,body);
+
+            if(canArrange&&!state.locked){
+              for(const side of ['left','right']){
+                const handle=el('div','em-width-handle'+(side==='left'?' em-left':''));
+                handle.title='Drag to resize across columns';handle.setAttribute('role','separator');handle.setAttribute('aria-label','Resize '+m.name+' from '+side);
+                tile.append(handle);this._wireResize(handle,tile,idx,col,side,columns);
+              }
+              grip.addEventListener('dragstart',event=>{this._drag=idx;tile.classList.add('em-dragging');event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',m.id);});
+              grip.addEventListener('dragend',()=>{tile.classList.remove('em-dragging');this._drag=null;});
+            }
+            rowEl.append(tile);
+          }
+          column.append(rowEl);rows[col].push({node:rowEl,span:rowSpan});if(canArrange)this._wireDrop(rowEl,col,row[0]);row=[];used=0;rowSpan=1;
+        };
+        for(const i of lists[col]){
+          const g=this._geometry(i,col);
+          if(g.span>1){flush();row=[i];rowSpan=g.span;flush();continue;}
+          if(used+g.width>12)flush();row.push(i);used+=g.width;if(used>=12)flush();
+        }
+        flush();
+        if(canArrange){const bottom=el('div','em-drop-end','Drop here to place at bottom of column');column.append(bottom);bottoms.push({node:bottom,col});this._wireDrop(bottom,col,null);}
+      }
+      if(spanning)this._placeRows(columns,rows,bottoms);
+      if(this._editing)root.append(el('p','em-hint',`Drag ⠿ to arrange ${this._viewDevice()} cards. Drag either edge to resize or span columns. Device positions and spans are independent. Undo and Redo apply to this tab (up to 40 steps).`));
       this._restoreScroll(scroll);
       this._scrollFrame=requestAnimationFrame(()=>{this._scrollFrame=null;if(this.isConnected)this._restoreScroll(scroll);});
     }
-    _wireResize(handle,tile,i,col){
+    _placeRows(columns,rows,bottoms){
+      const count=rows.length,gap=9;
+      const place=()=>{
+        if(!columns.isConnected)return;
+        const total=columns.clientWidth;if(total<=0)return;
+        const pitch=(total+gap)/count;
+        const heights=Array(count).fill(0),indices=Array(count).fill(0);
+        for(let c=0;c<count;c++){
+          const column=columns.children[c];column.style.left=(c*pitch)+'px';column.style.width=Math.max(0,pitch-gap)+'px';
+          for(const r of rows[c]){r.node.style.left='0';r.node.style.width=Math.max(0,r.span*pitch-gap)+'px';}
+        }
+        while(indices.some((n,c)=>n<rows[c].length)){
+          let chosen=-1,best=Infinity;
+          for(let c=0;c<count;c++){
+            const r=rows[c][indices[c]];if(!r)continue;
+            const y=Math.max(...heights.slice(c,c+r.span));
+            if(y<best){best=y;chosen=c;}
+          }
+          const r=rows[chosen][indices[chosen]++];r.node.style.top=best+'px';
+          const height=r.node.getBoundingClientRect().height;
+          for(let c=chosen;c<chosen+r.span;c++)heights[c]=best+height+(height>0?gap:0);
+        }
+        for(const {node,col} of bottoms){node.style.left='0';node.style.width=Math.max(0,pitch-gap)+'px';node.style.top=heights[col]+'px';heights[col]+=node.getBoundingClientRect().height+gap;}
+        columns.style.height=Math.max(0,...heights.map(h=>h-gap))+'px';
+      };
+      const schedule=()=>{if(this._placementFrame!=null)return;this._placementFrame=requestAnimationFrame(()=>{this._placementFrame=null;place();});};
+      place();
+      this._placementObserver=new ResizeObserver(schedule);
+      this._placementObserver.observe(columns);
+      for(const list of rows)for(const {node} of list)this._placementObserver.observe(node);
+    }
+    _wireResize(handle,tile,i,col,side,columns){
       handle.addEventListener('pointerdown',event=>{
-        if(event.button!==0||this._state(i).locked)return;
+        if(event.button!==0||this._state(i).locked||this._profileBusy)return;
         event.preventDefault();event.stopPropagation();
-        const row=tile.parentElement, original=this._state(i).width;
-        const columnWidth=row.getBoundingClientRect().width;
-        if(columnWidth<=0)return;
-        const gap=parseFloat(getComputedStyle(row).columnGap)||0;
-        const unit=(columnWidth-11*gap)/12+gap;
-        if(unit<=0)return;
-        const startX=event.clientX;
-        let requested=original;
-        tile.classList.add('em-resizing');
-        handle.setPointerCapture(event.pointerId);
+        const original=this._geometry(i,col),count=this._columnCount(),gap=9;
+        const bounds=columns.getBoundingClientRect(),pitch=(bounds.width+gap)/count;
+        if(pitch<=gap)return;
+        const rect=tile.getBoundingClientRect(),startX=event.clientX;
+        const overlay=el('div','em-resize-preview');columns.style.position='relative';columns.append(overlay);
+        let requested={...original},moved=false;
+        const preview=()=>{
+          const start=requested.col===col&&requested.span===1&&original.span===1?rect.left-bounds.left:requested.col*pitch;
+          const width=requested.span*pitch-gap;
+          overlay.style.left=start+'px';overlay.style.top=(rect.top-bounds.top)+'px';
+          overlay.style.width=Math.max(0,Math.min(bounds.width-start,requested.width===12?width:(width+gap)*requested.width/12-gap))+'px';
+          overlay.style.height=rect.height+'px';overlay.textContent=requested.span+' column'+(requested.span===1?'':'s')+' · '+requested.width+'/12';
+        };
+        tile.classList.add('em-resizing');handle.setPointerCapture(event.pointerId);preview();
         const move=e=>{
           if(e.pointerId!==event.pointerId)return;
-          requested=Math.max(1,Math.min(12,original+Math.round((e.clientX-startX)/unit)));
-          tile.style.gridColumn=`span ${requested}`;
-          handle.title=`Width: ${requested}/12`;
+          const dx=e.clientX-startX;if(Math.abs(dx)>3)moved=true;
+          if(!moved)return;
+          const direction=side==='left'?-1:1,delta=dx*direction;
+          let span=original.span,width=original.width,start=col;
+          if(original.span===1&&delta<=0){
+            width=Math.max(1,Math.min(12,original.width+Math.round(delta/(pitch/12))));
+          }else if(original.span===1&&original.width<12&&side==='right'&&delta<(12-original.width)*pitch/12+pitch/2){
+            width=Math.max(1,Math.min(12,original.width+Math.round(delta/(pitch/12))));
+          }else{
+            const available=side==='left'?col+original.span:count-col;
+            span=Math.max(1,Math.min(available,original.span+Math.round((delta-(original.span===1&&side==='right'?(12-original.width)*pitch/12:0))/pitch)));
+            width=12;if(side==='left')start=col+original.span-span;
+          }
+          requested={col:start,span,width};preview();
         };
-        const finish=e=>{
+        const finish=(e,cancelled=false)=>{
           if(e.pointerId!==event.pointerId)return;
-          handle.removeEventListener('pointermove',move);
-          handle.removeEventListener('pointerup',finish);
-          handle.removeEventListener('pointercancel',cancel);
-          tile.classList.remove('em-resizing');
-          if(requested!==original)this._update(i,{width:requested});
-          else tile.style.gridColumn=`span ${original}`;
+          handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',up);handle.removeEventListener('pointercancel',cancel);handle.removeEventListener('lostpointercapture',cancel);
+          overlay.remove();tile.classList.remove('em-resizing');
+          if(cancelled||!moved||!tile.isConnected)return;
+          const y=rect.top+rect.height/2;
+          const before=[...columns.querySelectorAll('.em-row[data-column][data-before]')].find(node=>Number(node.dataset.column)===requested.col&&node.getBoundingClientRect().bottom>y);
+          this._setGeometry(i,requested.col,requested.span,requested.width,before?Number(before.dataset.before):null);
         };
-        const cancel=e=>{if(e.pointerId!==event.pointerId)return;requested=original;finish(e);};
-        handle.addEventListener('pointermove',move);
-        handle.addEventListener('pointerup',finish);
-        handle.addEventListener('pointercancel',cancel);
+        const up=e=>finish(e),cancel=e=>finish(e,true);
+        handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',up);handle.addEventListener('pointercancel',cancel);handle.addEventListener('lostpointercapture',cancel);
       });
     }
     _wireDrop(target,col,before){target.addEventListener('dragover',event=>{if(this._drag===null||this._state(this._drag).locked)return;event.preventDefault();event.dataTransfer.dropEffect='move';target.classList.add('em-target');});target.addEventListener('dragleave',()=>target.classList.remove('em-target'));target.addEventListener('drop',event=>{event.preventDefault();target.classList.remove('em-target');const i=this._drag;this._drag=null;if(i===null||i===before||this._state(i).locked)return;this._move(i,col,before);});}
@@ -487,7 +612,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         all.forEach((arr,c)=>arr.forEach((index,order)=>{const m=this._meta(index);this._layout[m.id]={...this._state(index),col:c,order};}));
       }else{
         const layouts=this._deviceLayouts(),positions=Object.assign(Object.create(null),layouts[device]||{});
-        all.forEach((arr,c)=>arr.forEach((index,order)=>{positions[this._meta(index).id]={col:c,order};}));
+        all.forEach((arr,c)=>arr.forEach((index,order)=>{const id=this._meta(index).id;positions[id]={...positions[id],col:c,order};}));
         this._activeTab().device_layouts={...layouts,[device]:positions};
       }
       if(this._record(snapshot)){this._render();this._save();}
@@ -560,7 +685,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
     _exportLayout(){
       if(this._busy||this._profileBusy){this._error='Finish saving the layout before exporting.';this._render();return;}
       const name=this._profiles.find(p=>p.id===this._activeProfile)?.name||'Overview';
-      const data={format:'energy-manager-layout-profile',version:1,name,columns:this._baseColumnCount(),device_columns:this._deviceColumns(),device_layouts:this._deviceLayouts(),cards:this._payload()};
+      const data={format:'energy-manager-layout-profile',version:2,name,columns:this._baseColumnCount(),device_columns:this._deviceColumns(),device_layouts:this._deviceLayouts(),cards:this._payload()};
       const blob=new Blob([JSON.stringify(data,null,2)+'\n'],{type:'application/json'});
       const url=URL.createObjectURL(blob);
       const link=el('a');
@@ -574,8 +699,8 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       try{
         if(file.size>300000)throw new Error('File is too large (300 KB maximum).');
         const data=JSON.parse(await file.text());
-        if(!data||Array.isArray(data)||typeof data!=='object'||data.format!=='energy-manager-layout-profile'||data.version!==1||!data.cards||Array.isArray(data.cards)||typeof data.cards!=='object')
-          throw new Error('Not a supported Energy Manager layout export (format version 1).');
+        if(!data||Array.isArray(data)||typeof data!=='object'||data.format!=='energy-manager-layout-profile'||![1,2].includes(data.version)||!data.cards||Array.isArray(data.cards)||typeof data.cards!=='object')
+          throw new Error('Not a supported Energy Manager layout export (format version 1 or 2).');
         const columns=data.columns===undefined?DEFAULT_COLUMNS:data.columns;
         if(!validColumns(columns))throw new Error('Invalid column count (must be 1–8).');
         if(data.device_columns!==undefined&&!validDeviceColumns(data.device_columns))throw new Error('Invalid tablet/mobile column count (must be 1–8).');
@@ -591,10 +716,10 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
           if(!value||Array.isArray(value)||typeof value!=='object'||(value.locked!==undefined&&typeof value.locked!=='boolean')||
              !Number.isInteger(value.col)||value.col<0||value.col>=columns||
              !Number.isInteger(value.order)||value.order<0||value.order>1000||
-             !Number.isInteger(value.width)||value.width<1||value.width>12||
+             !Number.isInteger(value.width)||value.width<1||value.width>12||(value.span!==undefined&&!validColumns(value.span))||
              typeof value.hidden!=='boolean'||(value.hidden_devices!==undefined&&(!Array.isArray(value.hidden_devices)||value.hidden_devices.some(v=>!['desktop','tablet','mobile'].includes(v)))))
             throw new Error(`Invalid position, width or visibility for card: ${id}`);
-          cards[id]={col:value.col,order:value.order,width:value.width,hidden:meta.required?false:value.hidden,hidden_devices:meta.required?[]:[...new Set(value.hidden_devices||[])],locked:value.locked===true,lock_device:['desktop','tablet','mobile'].includes(value.lock_device)?value.lock_device:null};
+          cards[id]={col:value.col,order:value.order,width:value.width,span:value.span??1,hidden:meta.required?false:value.hidden,hidden_devices:meta.required?[]:[...new Set(value.hidden_devices||[])],locked:value.locked===true,lock_device:['desktop','tablet','mobile'].includes(value.lock_device)?value.lock_device:null};
         }
         if(!Object.keys(cards).length)throw new Error('No compatible cards were found in this layout.');
         const suggested=String(data.name||'Imported layout').slice(0,50);
@@ -622,7 +747,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         const m=this._meta(i);
         if(m.fixed)continue;
         const st=this._state(i);
-        result[m.id]={col:st.col,order:st.order,width:st.width,hidden:st.hidden,hidden_devices:st.hidden_devices,locked:st.locked,lock_device:st.lock_device};
+        result[m.id]={col:st.col,order:st.order,width:st.width,span:st.span,hidden:st.hidden,hidden_devices:st.hidden_devices,locked:st.locked,lock_device:st.lock_device};
       }
       return result;
     }

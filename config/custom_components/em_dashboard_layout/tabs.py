@@ -1,4 +1,3 @@
-"""Per-user tab storage for Energy Manager layouts (schema v1)."""
 from __future__ import annotations
 
 import asyncio
@@ -96,13 +95,16 @@ def validate_tabs(tabs: object, *, migration: bool = False) -> list[dict]:
                 raise ValueError("Invalid device card collection")
             for card_id, position in positions.items():
                 if (not isinstance(card_id, str) or not 1 <= len(card_id) <= 120 or
-                        not isinstance(position, dict) or set(position) != {"col", "order"} or
+                        not isinstance(position, dict) or not {"col", "order"} <= set(position) or
+                        not set(position) <= {"col", "order", "span", "width"} or
+                        ("span" in position and (type(position["span"]) is not int or not 1 <= position["span"] <= MAX_COLUMNS)) or
+                        ("width" in position and (type(position["width"]) is not int or not 1 <= position["width"] <= 12)) or
                         type(position["col"]) is not int or not 0 <= position["col"] < MAX_COLUMNS or
                         type(position["order"]) is not int or not 0 <= position["order"] <= 1000):
                     raise ValueError("Invalid device card position")
-        # Retain positions outside the current device column count so increasing
-        # the count again can restore the original arrangement.
         for card in cards.values():
+            if "span" in card and (type(card["span"]) is not int or not 1 <= card["span"] <= MAX_COLUMNS):
+                raise ValueError("Invalid card span")
             if "col" in card:
                 col = card["col"]
                 if type(col) is not int or not 0 <= col < columns:
