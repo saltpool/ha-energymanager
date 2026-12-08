@@ -64,7 +64,7 @@ energy-manager-layout .em-spanning .em-column{position:absolute;top:0;bottom:0;p
 energy-manager-layout .em-spanning .em-row,energy-manager-layout .em-spanning .em-drop-end{position:absolute;pointer-events:auto}
 energy-manager-layout .em-spanning .em-column-notices{display:flex;flex-direction:column}
 energy-manager-layout .em-spanning .em-column-notices>.em-row{position:static}
-energy-manager-layout .em-resize-preview{position:absolute;z-index:8;border:2px dashed var(--primary-color,#03a9f4);background:rgba(3,169,244,.08);border-radius:7px;pointer-events:none;display:flex;align-items:flex-start;justify-content:center;color:var(--primary-text-color);font-size:12px;padding:6px}
+energy-manager-layout .em-resize-preview{position:absolute;box-sizing:border-box;z-index:8;border:2px dashed var(--primary-color,#03a9f4);background:rgba(3,169,244,.08);border-radius:7px;pointer-events:none;display:flex;align-items:flex-start;justify-content:center;color:var(--primary-text-color);font-size:12px;padding:6px}
 energy-manager-layout .em-tile.em-resizing{outline:1px dashed var(--primary-color,#03a9f4);outline-offset:2px}
 energy-manager-layout .em-tile.em-resizing .em-width-handle::after{opacity:1}
 energy-manager-layout .em-height-handle{display:none;position:absolute;left:12px;right:12px;bottom:0;height:16px;z-index:9;pointer-events:auto;cursor:ns-resize;touch-action:none;align-items:center;justify-content:center}
@@ -326,12 +326,13 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       const oldHeight=this._fractional()[this._meta(i).id]?.h;
       if(height!==undefined&&height!==null&&(!Number.isInteger(height)||height<40||height>10000))return;
       if(entry.x===x&&entry.w===w&&Math.abs(entry.y-y)<1&&(height===undefined||height===oldHeight||(height===null&&oldHeight===undefined)))return;
-      const proposed=height===null?(entry.naturalHeight??entry.height):height===undefined?entry.height:Math.max(height,entry.naturalHeight??40);
+      const proposed=height===null?(entry.naturalHeight??entry.height):height===undefined?entry.height:height;
       if(this._blocked(i,x,w,y,proposed)){this._error='A locked card occupies this space.';this._render();return;}
       const before=this._snapshot();
       for(const r of this._placed||[])if(r.index!==undefined&&!this._meta(r.index).fixed)this._storeFractional(r.index,r.x,r.w,Math.round(r.y));
       this._storeFractional(i,x,w,y,true,height);
       this._placementPriority=i;
+      this._preserveResize=height!==undefined;
       this._error='';
       if(this._record(before)){if(!this._reflowMounted?.(i))this._render();this._syncHistoryButtons();this._save();}
     }
@@ -562,7 +563,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
           if(natural<=0)continue;
           record={chart,natural,original:chart.w?.config?.chart?.height??'auto',last:null};info.charts.set(card,record);
         }
-        const height=Math.max(40,Math.round(record.natural+Math.max(0,target-info.natural)/Math.max(1,charts.length)));
+        const height=Math.max(Math.min(120,record.natural),Math.round(record.natural+(target-info.natural)/Math.max(1,charts.length)));
         this._queueChartHeight(record,height);
       }
     }
@@ -576,6 +577,10 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         Promise.resolve(result).then(()=>{record.pending=false;if(record.target!==target)apply();},()=>{record.pending=false;record.target=undefined;});
       };
       apply();
+    }
+    _minimumSurfaceHeight(info){
+      const records=[...(info.charts?.values()||[])];
+      return Math.max(40,info.natural-records.reduce((sum,r)=>sum+Math.max(0,r.natural-120),0));
     }
     _restoreHeightCharts(info){
       for(const record of info.charts?.values()||[]){
@@ -612,21 +617,22 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         let info=surfaces.get(host);
         if(!info){
           const surface=this._heightSurface(host);if(!surface)return null;
-          const keys=['height','min-height','box-sizing','display','flex-direction','justify-content'];
+          const keys=['height','min-height','max-height','overflow','box-sizing','display','flex-direction','justify-content'];
           info={host,surface,original:keys.map(key=>[key,surface.style.getPropertyValue(key),surface.style.getPropertyPriority(key)]),natural:Math.ceil(surface.getBoundingClientRect().height)};
           surfaces.set(host,info);this._heightSurfaceCache.set(host,info);
         }
         return info;
       }).filter(Boolean);
       if(!active.length)return;
-      const base=active.reduce((sum,info)=>sum+info.natural,0),extra=Math.max(0,r.h-base);
+      for(const info of active)this._resizeHeightCharts(info,info.appliedHeight??info.natural);
+      const base=active.reduce((sum,info)=>sum+this._minimumSurfaceHeight(info),0),extra=Math.max(0,r.h-base);
       for(const info of active){
-        const height=Math.max(info.natural,Math.round(info.natural+extra/active.length)),target=height+'px';
+        const height=Math.round(this._minimumSurfaceHeight(info)+extra/active.length),target=height+'px';
         const style=info.surface.style;
         for(const [key,value] of [['min-height',target],['box-sizing','border-box']])if(style.getPropertyValue(key)!==value)style.setProperty(key,value);
-        const hasCharts=this._heightCharts(info.host).length>0;
-        if(hasCharts&&style.getPropertyValue('height')!==target)style.setProperty('height',target);
-        this._resizeHeightCharts(info,height);
+        const hasCharts=!!info.charts?.size;
+        if(hasCharts){for(const [key,value] of [['height',target],['max-height',target],['overflow','hidden']])if(style.getPropertyValue(key)!==value)style.setProperty(key,value);}
+        info.appliedHeight=height;this._resizeHeightCharts(info,height);
         const type=info.surface.getRootNode()?.host?.localName;
         if(type==='hui-entities-card'||type==='hui-button-card'){
           for(const [key,value] of [['display','flex'],['flex-direction','column'],['justify-content','center']])if(style.getPropertyValue(key)!==value)style.setProperty(key,value);
@@ -734,7 +740,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         for(const r of entries){setStyle(r.node,'left',r.x*pitch+'px');setStyle(r.node,'width',Math.max(1,r.w*pitch-horizontalGap)+'px');}
         const header=30;
         for(const r of entries){if(r.fixed)continue;const custom=Number.isInteger(r.h);r.node.classList.toggle('em-height-custom',custom);if(custom){const value=r.h+'px';if(r.node.style.getPropertyValue('--em-card-height')!==value)r.node.style.setProperty('--em-card-height',value);}else r.node.style.removeProperty('--em-card-height');this._applyCardHeight(r);}
-        const measured=entries.map(r=>{const measuredHeight=r.node.getBoundingClientRect().height;const body=r.fixed?null:r.node.querySelector('.em-card');const naturalHeight=body&&Number.isInteger(r.h)&&r.heightSurfaces?.size?Math.max(40,[...r.heightSurfaces.values()].reduce((sum,info)=>sum+info.natural,0)):measuredHeight;const chartSized=Number.isInteger(r.h)&&[...(r.heightSurfaces?.values()||[])].some(info=>info.charts?.size);const height=chartSized?Math.max(r.h,naturalHeight):measuredHeight;return {...r,naturalHeight,height:height+(legacy&&!r.fixed?header:0)};});
+        const measured=entries.map(r=>{const measuredHeight=r.node.getBoundingClientRect().height;const body=r.fixed?null:r.node.querySelector('.em-card');const naturalHeight=body&&Number.isInteger(r.h)&&r.heightSurfaces?.size?Math.max(40,[...r.heightSurfaces.values()].reduce((sum,info)=>sum+this._minimumSurfaceHeight(info),0)):measuredHeight;const chartSized=Number.isInteger(r.h)&&[...(r.heightSurfaces?.values()||[])].some(info=>info.charts?.size);const height=chartSized?Math.max(measuredHeight,r.h,naturalHeight):measuredHeight;return {...r,naturalHeight,height:height+(legacy&&!r.fixed?header:0)};});
         if(!force&&total===lastWidth&&measured.every(r=>Math.abs((lastHeights.get(r.index)??-100)-r.height)<.25))return true;
         force=false;lastWidth=total;lastHeights=new Map(measured.map(r=>[r.index,r.height]));
         const packed=this._packDivisions(measured,this._divisions(),gap,preserve,priority);
@@ -756,7 +762,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         const saved=this._fractional();
         if(entries.some(r=>!r.fixed&&!saved[this._meta(r.index).id]))return false;
         for(const r of entries){if(r.fixed)continue;const p=saved[this._meta(r.index).id];r.x=p.x;r.w=p.w;r.y=p.y;r.h=p.h;r.explicit=true;r.normal=true;}
-        legacy=false;preserve=false;priority=i;force=true;
+        legacy=false;preserve=!!this._preserveResize;this._preserveResize=false;priority=i;force=true;
         if(!place())return false;
         const changed=byIndex.get(i);if(changed&&!changed.fixed)this._tileControls(changed.node,i,columns,editing);
         for(const r of this._placed)if(!r.fixed)this._storeFractional(r.index,r.x,r.w,r.y);
@@ -867,7 +873,10 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         event.preventDefault();event.stopPropagation();
         const pitch=(columns.clientWidth+9)/this._divisions(),startX=event.clientX;
         const overlay=el('div','em-resize-preview');columns.append(overlay);
-        const vertical=side==='top'||side==='bottom',startY=event.clientY,minHeight=Math.min(10000,Math.max(40,Math.ceil(original.naturalHeight??original.height)));
+        const vertical=side==='top'||side==='bottom',startY=event.clientY;
+        const autoCharts=vertical&&!Number.isInteger(original.h)?this._heightCharts(tile):[];
+        const reducible=autoCharts.reduce((sum,card)=>{const graph=card.shadowRoot?.querySelector('#graph .apexcharts-canvas');return sum+Math.max(0,(graph?.getBoundingClientRect().height||0)-120);},0);
+        const minHeight=Math.min(10000,Math.max(40,Math.ceil((original.naturalHeight??original.height)-reducible)));
         let x=original.x,w=original.w,y=original.y,h=original.height;
         const preview=()=>{
           Object.assign(overlay.style,{left:x*pitch+'px',top:y+'px',width:Math.max(1,w*pitch-Math.min(9,pitch/2))+'px',height:h+'px'});
