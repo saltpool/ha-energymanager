@@ -38,7 +38,7 @@ energy-manager-layout .em-column{display:flex;flex-direction:column;gap:9px;min-
 energy-manager-layout .em-row{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:9px;align-items:start;min-width:0}
 energy-manager-layout .em-tile{min-width:0;position:relative;flex-shrink:0;display:flex;flex-direction:column}
 energy-manager-layout .em-card{min-width:0;width:100%;display:block}
-energy-manager-layout .em-tile.em-height-custom>.em-card{min-height:var(--em-card-height);background:var(--ha-card-background,var(--card-background-color));border-radius:var(--ha-card-border-radius,12px);box-sizing:border-box;display:flex;flex-direction:column;justify-content:center}
+energy-manager-layout .em-tile.em-height-custom>.em-card{min-height:var(--em-card-height);box-sizing:border-box;display:flex;flex-direction:column}
 energy-manager-layout .em-edithead{display:none;align-items:center;gap:3px;font-size:12px;padding:2px;background:var(--card-background-color,var(--secondary-background-color,#303030));border:1px solid var(--divider-color,#777);border-radius:6px;box-sizing:border-box;height:26px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.16)}
 energy-manager-layout .em-editing .em-tile{outline:1px dashed var(--divider-color,#888);outline-offset:-1px;border-radius:8px}
 energy-manager-layout .em-editing .em-tile:is(:hover,:focus-within,.em-selected,.em-resizing,.em-dragging){outline-color:var(--primary-color,#03a9f4);z-index:6}
@@ -536,6 +536,50 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       }
       return entries;
     }
+    _heightSurface(host){
+      const queue=[host],seen=new Set();
+      while(queue.length){
+        const node=queue.shift();if(!node||seen.has(node))continue;seen.add(node);
+        if(node.localName==='ha-card')return node;
+        if(node.shadowRoot)queue.push(...node.shadowRoot.children);
+        queue.push(...(node.children||[]));
+      }
+      return null;
+    }
+    _applyCardHeight(r){
+      const body=r.node.querySelector('.em-card');if(!body)return;
+      const hosts=[...body.children],custom=Number.isInteger(r.h);
+      if(!r.heightSurfaces)r.heightSurfaces=new Map();
+      const surfaces=r.heightSurfaces;
+      for(const [host,info] of surfaces){
+        if(!custom||!hosts.includes(host)||!info.surface.isConnected){
+          for(const [key,value,priority] of info.original){if(value)info.surface.style.setProperty(key,value,priority);else info.surface.style.removeProperty(key);}
+          surfaces.delete(host);
+        }
+      }
+      if(!custom)return;
+      const active=hosts.map(host=>{
+        let info=surfaces.get(host);
+        if(!info){
+          const surface=this._heightSurface(host);if(!surface)return null;
+          const keys=['min-height','box-sizing','display','flex-direction','justify-content'];
+          info={surface,original:keys.map(key=>[key,surface.style.getPropertyValue(key),surface.style.getPropertyPriority(key)]),natural:Math.ceil(surface.getBoundingClientRect().height)};
+          surfaces.set(host,info);
+        }
+        return info;
+      }).filter(Boolean);
+      if(!active.length)return;
+      const base=active.reduce((sum,info)=>sum+info.natural,0),extra=Math.max(0,r.h-base);
+      for(const info of active){
+        const target=Math.max(info.natural,Math.round(info.natural+extra/active.length))+'px';
+        const style=info.surface.style;
+        for(const [key,value] of [['min-height',target],['box-sizing','border-box']])if(style.getPropertyValue(key)!==value)style.setProperty(key,value);
+        const type=info.surface.getRootNode()?.host?.localName;
+        if(type==='hui-entities-card'||type==='hui-button-card'){
+          for(const [key,value] of [['display','flex'],['flex-direction','column'],['justify-content','center']])if(style.getPropertyValue(key)!==value)style.setProperty(key,value);
+        }
+      }
+    }
     _mountGridEntry(r,columns,editing){
       if(r.fixed){const node=el('div','em-fixed-tile');this._mountCard(r.index,node);columns.append(node);r.node=node;return;}
       const tile=el('div','em-tile');tile.dataset.id=this._meta(r.index).id;
@@ -636,8 +680,8 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         const total=columns.clientWidth,pitch=(total+gap)/this._divisions(),horizontalGap=Math.min(gap,pitch/2);
         for(const r of entries){setStyle(r.node,'left',r.x*pitch+'px');setStyle(r.node,'width',Math.max(1,r.w*pitch-horizontalGap)+'px');}
         const header=30;
-        for(const r of entries){if(r.fixed)continue;const custom=Number.isInteger(r.h);r.node.classList.toggle('em-height-custom',custom);if(custom){const value=r.h+'px';if(r.node.style.getPropertyValue('--em-card-height')!==value)r.node.style.setProperty('--em-card-height',value);}else r.node.style.removeProperty('--em-card-height');}
-        const measured=entries.map(r=>{const height=r.node.getBoundingClientRect().height;const body=r.fixed?null:r.node.querySelector('.em-card');const naturalHeight=body&&Number.isInteger(r.h)?Math.max(40,Math.ceil([...body.children].reduce((sum,c)=>sum+c.getBoundingClientRect().height,0))):height;return {...r,naturalHeight,height:height+(legacy&&!r.fixed?header:0)};});
+        for(const r of entries){if(r.fixed)continue;const custom=Number.isInteger(r.h);r.node.classList.toggle('em-height-custom',custom);if(custom){const value=r.h+'px';if(r.node.style.getPropertyValue('--em-card-height')!==value)r.node.style.setProperty('--em-card-height',value);}else r.node.style.removeProperty('--em-card-height');this._applyCardHeight(r);}
+        const measured=entries.map(r=>{const height=r.node.getBoundingClientRect().height;const body=r.fixed?null:r.node.querySelector('.em-card');const naturalHeight=body&&Number.isInteger(r.h)&&r.heightSurfaces?.size?Math.max(40,[...r.heightSurfaces.values()].reduce((sum,info)=>sum+info.natural,0)):height;return {...r,naturalHeight,height:height+(legacy&&!r.fixed?header:0)};});
         if(!force&&total===lastWidth&&measured.every(r=>Math.abs((lastHeights.get(r.index)??-100)-r.height)<.25))return true;
         force=false;lastWidth=total;lastHeights=new Map(measured.map(r=>[r.index,r.height]));
         const packed=this._packDivisions(measured,this._divisions(),gap,preserve,priority);
