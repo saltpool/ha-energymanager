@@ -66,6 +66,7 @@ energy-manager-layout .em-spanning .em-column-notices{display:flex;flex-directio
 energy-manager-layout .em-spanning .em-column-notices>.em-row{position:static}
 energy-manager-layout .em-copy-dialog{max-width:min(440px,90vw);border:1px solid var(--divider-color,#777);border-radius:12px;padding:20px;background:var(--card-background-color,var(--primary-background-color));color:var(--primary-text-color)}
 energy-manager-layout .em-copy-dialog::backdrop{background:rgba(0,0,0,.35)}
+energy-manager-layout .em-copy-columns{display:block;margin-top:12px}
 energy-manager-layout .em-copy-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 energy-manager-layout .em-alignment-guide{position:absolute;pointer-events:none;z-index:10;background:var(--primary-color,#03a9f4);opacity:.8}
 energy-manager-layout .em-resize-preview{position:absolute;box-sizing:border-box;z-index:8;border:2px dashed var(--primary-color,#03a9f4);background:rgba(3,169,244,.08);border-radius:7px;pointer-events:none;display:flex;align-items:flex-start;justify-content:center;color:var(--primary-text-color);font-size:12px;padding:6px}
@@ -624,7 +625,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         let info=surfaces.get(host);
         if(!info){
           const surface=this._heightSurface(host);if(!surface)return null;
-          const keys=['height','min-height','max-height','overflow','box-sizing','display','flex-direction','justify-content'];
+          const keys=['height','min-height','max-height','overflow','box-sizing','display','flex-direction','justify-content','--em-extra-height'];
           info={host,surface,original:keys.map(key=>[key,surface.style.getPropertyValue(key),surface.style.getPropertyPriority(key)]),natural:Math.ceil(surface.getBoundingClientRect().height)};
           surfaces.set(host,info);this._heightSurfaceCache.set(host,info);
         }
@@ -637,10 +638,14 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         const height=Math.round(this._minimumSurfaceHeight(info)+extra/active.length),target=height+'px';
         const style=info.surface.style;
         for(const [key,value] of [['min-height',target],['box-sizing','border-box']])if(style.getPropertyValue(key)!==value)style.setProperty(key,value);
+        const type=info.surface.getRootNode()?.host?.localName;
+        if(['em-battery-bar-card','em-battery-outlook-card','em-solar-performance-card'].includes(type)){
+          const additional=Math.max(0,height-info.natural)+'px';
+          if(style.getPropertyValue('--em-extra-height')!==additional)style.setProperty('--em-extra-height',additional);
+        }
         const hasCharts=!!info.charts?.size;
         if(hasCharts){for(const [key,value] of [['height',target],['max-height',target],['overflow','hidden']])if(style.getPropertyValue(key)!==value)style.setProperty(key,value);}
         info.appliedHeight=height;this._resizeHeightCharts(info,height);
-        const type=info.surface.getRootNode()?.host?.localName;
         if(type==='hui-entities-card'||type==='hui-button-card'){
           for(const [key,value] of [['display','flex'],['flex-direction','column'],['justify-content','center']])if(style.getPropertyValue(key)!==value)style.setProperty(key,value);
         }
@@ -1012,7 +1017,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       const label=el('label','','Destination: '),select=el('select','em-profile-select');
       for(const d of DEVICES.filter(v=>v!==source)){const option=el('option','',d.charAt(0).toUpperCase()+d.slice(1));option.value=d;select.append(option);}
       label.append(select);dialog.append(label);
-      const columnLabel=el('label'),copyColumns=el('input');copyColumns.type='checkbox';copyColumns.checked=true;columnLabel.append(copyColumns,document.createTextNode(' Copy column count (preserve card widths and alignment)'));dialog.append(columnLabel);
+      const columnLabel=el('label','em-copy-columns'),copyColumns=el('input');copyColumns.type='checkbox';copyColumns.checked=true;columnLabel.append(copyColumns,document.createTextNode(' Copy column count (preserve card widths and alignment)'));dialog.append(columnLabel);
       dialog.append(el('p','','Replaces the destination layout, including card visibility and custom heights. Locked cards are retained. If column counts differ, card widths and positions are rounded to fit. Undo is available.'));
       const actions=el('div','em-copy-actions');
       actions.append(button('Cancel',()=>dialog.close()),button('Copy layout',()=>{const destination=select.value;dialog.close();if(root._activeProfile===profile&&root._viewDevice()===source)root._copyDeviceLayout(destination,copyColumns.checked);}));

@@ -72,7 +72,7 @@ class EMBatteryBarCard extends HTMLElement {
     root.querySelector(".title").textContent = this.config.title;
 
     const bar = root.querySelector(".segments");
-    bar.style.height = `${this.config.height}px`;
+    bar.style.height = `calc(${this.config.height}px + var(--em-extra-height, 0px))`;
 
     const count = Math.max(1, Math.round(this.config.segments));
     this.segmentElements = [];

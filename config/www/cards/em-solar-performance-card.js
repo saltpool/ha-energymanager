@@ -151,7 +151,7 @@ class EmSolarPerformanceCard extends HTMLElement {
         #export-curtail-summary { color: var(--muted); font-size: 12px; line-height: 1.4; margin-top: 5px; }
         .axis { display: flex; justify-content: space-between; gap: 6px; margin: 5px 0 0; }
         #chart { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 2px;
-          height: 76px; align-items: stretch; border-bottom: 1px solid var(--divider-color, #8886); }
+          height: calc(76px + var(--em-extra-height, 0px)); align-items: stretch; border-bottom: 1px solid var(--divider-color, #8886); }
         .day { display: flex; align-items: flex-end; gap: 1px; position: relative; }
         .day.excluded:not(.curtailment-only) .bar, .day.excluded:not(.curtailment-only) .stack { opacity: .4; }
         .day.excluded::after, .day.limited::after { content: ""; position: absolute; bottom: -4px;

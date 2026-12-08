@@ -171,7 +171,7 @@ class EmBatteryOutlookCard extends HTMLElement {
         .chart-time { display: flex; justify-content: space-between; gap: 8px; }
         .chart-time span:last-child { text-align: right; }
         .message { font-size: 13px; }
-        canvas { display: block; width: 100%; height: 72px; }
+        canvas { display: block; width: 100%; height: calc(72px + var(--em-extra-height, 0px)); }
         @container (max-width: 245px) {
           .body { padding: 12px; }
           .metric { padding: 6px; }
