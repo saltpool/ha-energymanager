@@ -136,7 +136,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       window.removeEventListener('resize',this._onViewportChange);
       if(this._scrollFrame!==null){cancelAnimationFrame(this._scrollFrame);this._scrollFrame=null;}
       this._generation++;this._fetching=false;
-      this._reflowMounted=null;this._placementObserver?.disconnect();if(this._placementFrame!=null)cancelAnimationFrame(this._placementFrame);this._placementFrame=null;
+      this._reflowMounted=null;this._refreshMounted=null;this._placementObserver?.disconnect();if(this._placementFrame!=null)cancelAnimationFrame(this._placementFrame);this._placementFrame=null;
       this._releaseAll();this.replaceChildren();
     }
     _ensureProfiles(){
@@ -352,8 +352,8 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       to.push(this._snapshot());
       if(to.length>this._historyLimit)to.shift();
       const snapshot=JSON.parse(from.pop());this._setColumnCount(snapshot.columns);this._activeTab().device_columns=deviceColumns(snapshot.device_columns,snapshot.columns);this._activeTab().device_layouts=snapshot.device_layouts||{};this._activeTab().locked_positions=snapshot.locked_positions||{};this._activeTab().fractional_layouts=snapshot.fractional_layouts||{};this._layout=snapshot.cards;
-      this._render();
-      this._save();
+      if(!this._refreshMounted?.())this._render();
+      this._syncHistoryButtons();this._save();
     }
     _scrollSnapshot(){
       const result=[]; const seen=new Set();
@@ -377,7 +377,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         window.scrollTo(snapshot.windowX,snapshot.windowY);
     }
     _render(){if(!this.isConnected||!this._config)return;
-      this._reflowMounted=null;this._placementObserver?.disconnect();if(this._placementFrame!=null)cancelAnimationFrame(this._placementFrame);this._placementFrame=null;
+      this._reflowMounted=null;this._refreshMounted=null;this._placementObserver?.disconnect();if(this._placementFrame!=null)cancelAnimationFrame(this._placementFrame);this._placementFrame=null;
       this._eligibility=this._eligibilitySignature();
       if(this._scrollFrame!==null){cancelAnimationFrame(this._scrollFrame);this._scrollFrame=null;}
       if(!this._hass||!this._profilesReady){
@@ -461,7 +461,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
           const m=this._meta(i),state=this._state(i),opt=el('label','em-option'),input=el('input');
           const included=selected.has(m.id);
           const visible=included&&(m.required||(state.locked&&state.lock_device===currentDevice)||(!state.hidden&&!state.hidden_devices.includes(currentDevice)));
-          input.type='checkbox';input.checked=visible;
+          input.type='checkbox';input.setAttribute('data-em-index',String(i));input.checked=visible;
           input.disabled=m.required||(included&&state.locked&&state.lock_device===currentDevice);
           input.title='Show on '+currentDevice;input.setAttribute('aria-label','Show '+m.name+' on '+currentDevice);
           input.addEventListener('change',()=>{
@@ -507,16 +507,9 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
           const w=Math.min(this._divisions(),p?.w??(pin?pin.span*pin.width:w0));
           const x=Math.max(0,Math.min(this._divisions()-w,p?.x??(pin?pin.col*12+pin.x:legacyX)));
           const entry={index:idx,x,w,y:p?.y??pin?.y??0,locked:state0.locked,explicit:!!p||!!pin,normal:p?.normal===true,legacyGroup:col+':'+row};
-          const state=this._state(idx),m=this._meta(idx),tile=el('div','em-tile');tile.dataset.id=m.id;const head=el('div','em-edithead'),grip=el('span','em-grip','⠿');grip.title=state.locked?'Unlock this card to move it':canArrange?'Drag this card':'Customise to move this card';grip.draggable=canArrange&&!state.locked;if(state.locked||!canArrange)grip.classList.add('em-locked');head.append(grip);head.setAttribute('aria-label','Customise '+m.name);if(this._editing){const lock=iconButton(state.locked?'mdi:lock':'mdi:lock-open-variant-outline',state.locked?'Unlock card':'Lock card',()=>this._update(idx,{locked:!this._state(idx).locked,lock_device:this._state(idx).locked?null:this._viewDevice()}));lock.title=state.locked?'Allow this card to be moved or resized':'Prevent moving and resizing this card';if(state.locked)lock.classList.add('em-locked-button');head.append(lock);}if(!m.required&&!(state.locked&&state.lock_device===this._viewDevice()))head.append(iconButton('mdi:eye-off-outline','Hide card',()=>this._hideOnCurrentDevice(idx)));const body=el('div','em-card');this._mountCard(idx,body);const companion=this._companion(idx);if(this._eligible(idx)&&companion>=0)this._mountCard(companion,body);tile.append(head,body);if(this._editing&&state.locked){const indicator=el('span','em-lock-indicator'),icon=el('ha-icon');icon.setAttribute('icon','mdi:lock');indicator.setAttribute('aria-label','Locked card');indicator.append(icon);tile.append(indicator);}if(canArrange){tile.tabIndex=0;tile.setAttribute('aria-label',m.name);tile.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch'&&e.pointerType!=='pen')return;for(const other of columns.querySelectorAll('.em-selected'))if(other!==tile)other.classList.remove('em-selected');tile.classList.add('em-selected');});tile.addEventListener('keydown',e=>{if(e.key==='Escape'){tile.classList.remove('em-selected');tile.blur();}});}
-          if(canArrange&&!state.locked){
-            for(const side of ['left','right']){
-              const handle=el('div','em-width-handle'+(side==='left'?' em-left':''));
-              handle.title='Drag to resize in divisions';handle.setAttribute('role','separator');handle.setAttribute('aria-label','Resize '+m.name+' from '+side);
-              tile.append(handle);this._wireResize(handle,tile,idx,side,columns);
-            }
-            grip.addEventListener('dragstart',event=>{this._drag=idx;const rect=tile.getBoundingClientRect();this._dragOffset={x:event.clientX-rect.left,y:event.clientY-rect.top};tile.classList.add('em-dragging');event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',m.id);});
-            grip.addEventListener('dragend',()=>{tile.classList.remove('em-dragging');this._drag=null;this._dragOffset=null;});
-          }
+          const m=this._meta(idx),tile=el('div','em-tile');tile.dataset.id=m.id;
+          const body=el('div','em-card');this._mountCard(idx,body);const companion=this._companion(idx);if(this._eligible(idx)&&companion>=0)this._mountCard(companion,body);tile.append(body);
+          this._tileControls(tile,idx,columns,canArrange);
           entry.node=tile;columns.append(tile);entries.push(entry);
         }
       }
@@ -575,12 +568,36 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       }
       return placed;
     }
+    _tileControls(tile,idx,columns,canArrange){
+      for(const child of [...tile.children])if(child.classList.contains('em-edithead')||child.classList.contains('em-lock-indicator')||child.classList.contains('em-width-handle'))child.remove();
+      const state=this._state(idx),m=this._meta(idx);
+      const head=el('div','em-edithead'),grip=el('span','em-grip','⠿');
+      grip.title=state.locked?'Unlock this card to move it':canArrange?'Drag this card':'Customise to move this card';
+      grip.draggable=canArrange&&!state.locked;if(state.locked||!canArrange)grip.classList.add('em-locked');
+      head.append(grip);head.setAttribute('aria-label','Customise '+m.name);
+      if(this._editing){
+        const lock=iconButton(state.locked?'mdi:lock':'mdi:lock-open-variant-outline',state.locked?'Unlock card':'Lock card',()=>this._update(idx,{locked:!this._state(idx).locked,lock_device:this._state(idx).locked?null:this._viewDevice()}));
+        lock.title=state.locked?'Allow this card to be moved or resized':'Prevent moving and resizing this card';if(state.locked)lock.classList.add('em-locked-button');head.append(lock);
+      }
+      if(!m.required&&!(state.locked&&state.lock_device===this._viewDevice()))head.append(iconButton('mdi:eye-off-outline','Hide card',()=>this._hideOnCurrentDevice(idx)));
+      tile.append(head);
+      if(this._editing&&state.locked){const indicator=el('span','em-lock-indicator'),icon=el('ha-icon');icon.setAttribute('icon','mdi:lock');indicator.setAttribute('aria-label','Locked card');indicator.append(icon);tile.append(indicator);}
+      if(canArrange){
+        tile.tabIndex=0;tile.setAttribute('aria-label',m.name);
+        if(!tile._emSelectionWired){tile._emSelectionWired=true;tile.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch'&&e.pointerType!=='pen')return;for(const other of columns.querySelectorAll('.em-selected'))if(other!==tile)other.classList.remove('em-selected');tile.classList.add('em-selected');});tile.addEventListener('keydown',e=>{if(e.key==='Escape'){tile.classList.remove('em-selected');tile.blur();}});}
+      }
+      if(canArrange&&!state.locked){
+        for(const side of ['left','right']){const handle=el('div','em-width-handle'+(side==='left'?' em-left':''));handle.title='Drag to resize in divisions';handle.setAttribute('role','separator');handle.setAttribute('aria-label','Resize '+m.name+' from '+side);tile.append(handle);this._wireResize(handle,tile,idx,side,columns);}
+        grip.addEventListener('dragstart',event=>{if(this._state(idx).locked){event.preventDefault();return;}this._drag=idx;const rect=tile.getBoundingClientRect();this._dragOffset={x:event.clientX-rect.left,y:event.clientY-rect.top};tile.classList.add('em-dragging');event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',m.id);});
+        grip.addEventListener('dragend',()=>{tile.classList.remove('em-dragging');this._drag=null;this._dragOffset=null;});
+      }
+    }
     _placeDivisions(columns,entries,editing){
       const gap=9;
       let priority=this._placementPriority,legacy=!Object.values(this._fractional()).some(p=>p.normal===true)&&entries.some(r=>r.explicit),preserve=!!this._preserveOnRender||priority===undefined;
       this._preserveOnRender=false;
       let lastWidth=-1,lastHeights=new Map(),force=true;
-      const byIndex=new Map(entries.map(r=>[r.index,r]));
+      const byIndex=new Map(entries.map(r=>[r.index,r])),device=this._viewDevice(),profile=this._activeProfile,divisions=this._divisions(),visible=this._visibleEligibilitySignature();
       const setStyle=(node,key,value)=>{if(node.style[key]!==value)node.style[key]=value;};
       const place=()=>{
         if(!columns.isConnected||columns.clientWidth<=0)return false;
@@ -613,6 +630,21 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         if(!place())return false;
         for(const r of this._placed)if(!r.fixed)this._storeFractional(r.index,r.x,r.w,r.y);
         this._placementPriority=undefined;
+        return true;
+      };
+      this._refreshMounted=()=>{
+        if(!editing||!columns.isConnected||device!==this._viewDevice()||profile!==this._activeProfile||divisions!==this._divisions()||visible!==this._visibleEligibilitySignature())return false;
+        const saved=this._fractional();
+        if(entries.some(r=>!r.fixed&&(!saved[this._meta(r.index).id]||saved[this._meta(r.index).id].normal!==true)))return false;
+        for(const r of entries){
+          if(r.fixed)continue;
+          const p=saved[this._meta(r.index).id],locked=this._state(r.index).locked;
+          if(r.locked!==locked){r.locked=locked;this._tileControls(r.node,r.index,columns,editing);}
+          r.x=Math.max(0,Math.min(divisions-Math.min(divisions,p.w),p.x));r.w=Math.min(divisions,p.w);r.y=p.y;r.explicit=true;r.normal=true;
+        }
+        legacy=false;preserve=true;priority=undefined;force=true;this._preserveOnRender=false;
+        if(!place())return false;
+        if(this._picker){for(const input of this.querySelectorAll('.em-option input')){const id=input.getAttribute('data-em-index');if(id!==null){const i=Number(id),st=this._state(i);input.disabled=this._meta(i).required||(st.locked&&st.lock_device===device);}}}
         return true;
       };
       this._placementObserver=new ResizeObserver(schedule);this._placementObserver.observe(columns);
@@ -681,7 +713,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
     }
     _hideOnCurrentDevice(i){const st=this._state(i),device=this._viewDevice();if(st.locked&&st.lock_device===device)return;const hiddenDevices=st.hidden?DEVICES.filter(d=>d!==device):[...st.hidden_devices];if(!hiddenDevices.includes(device))hiddenDevices.push(device);this._update(i,{hidden:false,hidden_devices:hiddenDevices},device);}
     _update(i,update,visibilityDevice=this._viewDevice()){if(this._profileBusy||this._state(i).locked&&('width' in update||'col' in update||'order' in update))return;if(this._state(i).locked&&this._state(i).lock_device===visibilityDevice&&('hidden' in update||'hidden_devices' in update))return;const snapshot=this._snapshot();const m=this._meta(i);const next={...this._state(i),...update};if(typeof update.locked==='boolean')this._pinCard(i,update.locked);if(update.locked===true){const current=visibilityDevice;const all=['desktop','tablet','mobile'];next.hidden_devices=next.hidden?all.filter(d=>d!==current):[...next.hidden_devices];next.hidden=false;next.hidden_devices=next.hidden_devices.filter(d=>d!==current);}if(next.locked&&next.lock_device){next.hidden_devices=next.hidden_devices.filter(d=>d!==next.lock_device);}
-      this._layout[m.id]=next;if(this._record(snapshot)){this._render();this._save();}}
+      this._layout[m.id]=next;if(this._record(snapshot)){if(typeof update.locked!=='boolean'||!this._refreshMounted?.())this._render();this._syncHistoryButtons();this._save();}}
     _migrationSpecs(){
       const specs=[];
       for(let i=0;i<this._configs.length;i++){
