@@ -38,19 +38,22 @@ energy-manager-layout .em-column{display:flex;flex-direction:column;gap:9px;min-
 energy-manager-layout .em-row{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:9px;align-items:start;min-width:0}
 energy-manager-layout .em-tile{min-width:0;position:relative;flex-shrink:0;display:flex;flex-direction:column}
 energy-manager-layout .em-card{min-width:0;width:100%;display:block}
-energy-manager-layout .em-edithead{display:none;align-items:center;gap:4px;font-size:12px;padding:3px 4px;background:rgba(128,128,128,.24);background:color-mix(in srgb,var(--secondary-background-color,#303030) 58%,transparent);border:1px dashed var(--divider-color,#777);border-radius:7px 7px 0 0;box-sizing:border-box;height:24px;min-height:24px;max-height:24px;flex-shrink:0;overflow:hidden;white-space:nowrap;transition:background-color .12s ease}
-energy-manager-layout .em-editing .em-edithead{display:flex;position:absolute;top:0;left:0;right:0;z-index:5}
-energy-manager-layout .em-edithead:hover,energy-manager-layout .em-edithead:focus-within{background:var(--secondary-background-color,#303030)}
-energy-manager-layout .em-title{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-weight:600}
-energy-manager-layout .em-grip{cursor:grab;touch-action:none;font-size:15px;padding:0 2px;flex-shrink:0}
-energy-manager-layout .em-grip.em-locked{cursor:not-allowed;opacity:.35}
+energy-manager-layout .em-edithead{display:none;align-items:center;gap:3px;font-size:12px;padding:2px;background:var(--card-background-color,var(--secondary-background-color,#303030));border:1px solid var(--divider-color,#777);border-radius:6px;box-sizing:border-box;height:26px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.16)}
+energy-manager-layout .em-editing .em-tile{outline:1px dashed var(--divider-color,#888);outline-offset:-1px;border-radius:8px}
+energy-manager-layout .em-editing .em-tile:is(:hover,:focus-within,.em-selected,.em-resizing,.em-dragging){outline-color:var(--primary-color,#03a9f4);z-index:6}
+energy-manager-layout .em-editing .em-tile:is(:hover,:focus-within,.em-selected,.em-resizing,.em-dragging)>.em-edithead{display:flex;position:absolute;top:2px;right:2px;z-index:7}
+energy-manager-layout .em-grip{cursor:grab;touch-action:none;font-size:16px;padding:0 3px;flex-shrink:0}
+energy-manager-layout .em-grip.em-locked{display:none}
 energy-manager-layout .em-edithead button.em-locked-button{color:var(--primary-color,#03a9f4)}
-energy-manager-layout .em-edithead button{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;padding:0;width:20px;min-width:20px;height:20px;border:0;background:transparent;color:var(--primary-text-color);flex-shrink:0}
+energy-manager-layout .em-edithead button{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;padding:0;width:22px;min-width:22px;height:22px;border:0;background:transparent;color:var(--primary-text-color);flex-shrink:0}
 energy-manager-layout .em-edithead button:hover,energy-manager-layout .em-edithead button:focus-visible{background:var(--divider-color,rgba(128,128,128,.25))}
-energy-manager-layout .em-edithead button ha-icon{--mdc-icon-size:15px;pointer-events:none}
+energy-manager-layout .em-edithead button ha-icon,energy-manager-layout .em-lock-indicator ha-icon{--mdc-icon-size:15px;pointer-events:none}
+energy-manager-layout .em-lock-indicator{display:none}
+energy-manager-layout .em-editing .em-lock-indicator{display:flex;position:absolute;top:2px;right:2px;z-index:5;align-items:center;justify-content:center;width:20px;height:20px;border-radius:5px;background:var(--card-background-color,var(--secondary-background-color,#303030));color:var(--primary-color,#03a9f4);pointer-events:none}
+energy-manager-layout .em-editing .em-tile:is(:hover,:focus-within,.em-selected)>.em-lock-indicator{display:none}
 energy-manager-layout .em-tile.em-dragging{opacity:.4}
-energy-manager-layout .em-width-handle{display:none;position:absolute;right:-5px;top:30px;bottom:0;width:12px;z-index:4;cursor:ew-resize;touch-action:none;align-items:center;justify-content:center}
-energy-manager-layout .em-editing .em-width-handle{display:flex}
+energy-manager-layout .em-width-handle{display:none;position:absolute;right:-5px;top:0;bottom:0;width:12px;z-index:4;cursor:ew-resize;touch-action:none;align-items:center;justify-content:center}
+energy-manager-layout .em-editing .em-tile:is(:hover,:focus-within,.em-selected,.em-resizing,.em-dragging)>.em-width-handle{display:flex}
 energy-manager-layout .em-width-handle::after{content:"";width:4px;height:32px;border-radius:4px;background:var(--primary-color,#03a9f4);opacity:.75}
 energy-manager-layout .em-width-handle.em-left{left:-5px;right:auto}
 energy-manager-layout .em-division-grid{display:block;position:relative;min-height:0}
@@ -503,7 +506,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
           const w=Math.min(this._divisions(),p?.w??(pin?pin.span*pin.width:w0));
           const x=Math.max(0,Math.min(this._divisions()-w,p?.x??(pin?pin.col*12+pin.x:legacyX)));
           const entry={index:idx,x,w,y:p?.y??pin?.y??0,locked:state0.locked,explicit:!!p||!!pin,normal:p?.normal===true,legacyGroup:col+':'+row};
-          const state=this._state(idx),m=this._meta(idx),tile=el('div','em-tile');tile.dataset.id=m.id;const head=el('div','em-edithead'),grip=el('span','em-grip','⠿');grip.title=state.locked?'Unlock this card to move it':canArrange?'Drag this card':'Customise to move this card';grip.draggable=canArrange&&!state.locked;if(state.locked||!canArrange)grip.classList.add('em-locked');head.append(grip,el('span','em-title',m.name));if(this._editing){const lock=iconButton(state.locked?'mdi:lock':'mdi:lock-open-variant-outline',state.locked?'Unlock card':'Lock card',()=>this._update(idx,{locked:!this._state(idx).locked,lock_device:this._state(idx).locked?null:this._viewDevice()}));lock.title=state.locked?'Allow this card to be moved or resized':'Prevent moving and resizing this card';if(state.locked)lock.classList.add('em-locked-button');head.append(lock);}if(!m.required&&!(state.locked&&state.lock_device===this._viewDevice()))head.append(iconButton('mdi:eye-off-outline','Hide card',()=>this._hideOnCurrentDevice(idx)));const body=el('div','em-card');this._mountCard(idx,body);const companion=this._companion(idx);if(this._eligible(idx)&&companion>=0)this._mountCard(companion,body);tile.append(head,body);
+          const state=this._state(idx),m=this._meta(idx),tile=el('div','em-tile');tile.dataset.id=m.id;const head=el('div','em-edithead'),grip=el('span','em-grip','⠿');grip.title=state.locked?'Unlock this card to move it':canArrange?'Drag this card':'Customise to move this card';grip.draggable=canArrange&&!state.locked;if(state.locked||!canArrange)grip.classList.add('em-locked');head.append(grip);head.setAttribute('aria-label','Customise '+m.name);if(this._editing){const lock=iconButton(state.locked?'mdi:lock':'mdi:lock-open-variant-outline',state.locked?'Unlock card':'Lock card',()=>this._update(idx,{locked:!this._state(idx).locked,lock_device:this._state(idx).locked?null:this._viewDevice()}));lock.title=state.locked?'Allow this card to be moved or resized':'Prevent moving and resizing this card';if(state.locked)lock.classList.add('em-locked-button');head.append(lock);}if(!m.required&&!(state.locked&&state.lock_device===this._viewDevice()))head.append(iconButton('mdi:eye-off-outline','Hide card',()=>this._hideOnCurrentDevice(idx)));const body=el('div','em-card');this._mountCard(idx,body);const companion=this._companion(idx);if(this._eligible(idx)&&companion>=0)this._mountCard(companion,body);tile.append(head,body);if(this._editing&&state.locked){const indicator=el('span','em-lock-indicator'),icon=el('ha-icon');icon.setAttribute('icon','mdi:lock');indicator.setAttribute('aria-label','Locked card');indicator.append(icon);tile.append(indicator);}if(canArrange){tile.tabIndex=0;tile.setAttribute('aria-label',m.name);tile.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch'&&e.pointerType!=='pen')return;for(const other of columns.querySelectorAll('.em-selected'))if(other!==tile)other.classList.remove('em-selected');tile.classList.add('em-selected');});tile.addEventListener('keydown',e=>{if(e.key==='Escape'){tile.classList.remove('em-selected');tile.blur();}});}
           if(canArrange&&!state.locked){
             for(const side of ['left','right']){
               const handle=el('div','em-width-handle'+(side==='left'?' em-left':''));
@@ -517,6 +520,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         }
       }
       this._placed=[];
+      if(canArrange)columns.addEventListener('pointerdown',e=>{if(!e.target.closest('.em-tile'))for(const tile of columns.querySelectorAll('.em-selected'))tile.classList.remove('em-selected');});
       this._placeDivisions(columns,entries,canArrange);
       if(this._placementPriority!==undefined){for(const r of this._placed||[])if(r.index!==undefined&&!r.fixed)this._storeFractional(r.index,r.x,r.w,r.y);this._placementPriority=undefined;}
       if(canArrange)this._wireGridDrop(columns);
