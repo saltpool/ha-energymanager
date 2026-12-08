@@ -67,10 +67,10 @@ energy-manager-layout .em-spanning .em-column-notices>.em-row{position:static}
 energy-manager-layout .em-resize-preview{position:absolute;z-index:8;border:2px dashed var(--primary-color,#03a9f4);background:rgba(3,169,244,.08);border-radius:7px;pointer-events:none;display:flex;align-items:flex-start;justify-content:center;color:var(--primary-text-color);font-size:12px;padding:6px}
 energy-manager-layout .em-tile.em-resizing{outline:1px dashed var(--primary-color,#03a9f4);outline-offset:2px}
 energy-manager-layout .em-tile.em-resizing .em-width-handle::after{opacity:1}
-energy-manager-layout .em-height-handle{display:none;position:absolute;left:12px;right:12px;bottom:-5px;height:12px;z-index:4;cursor:ns-resize;touch-action:none;align-items:center;justify-content:center}
-energy-manager-layout .em-height-handle.em-top{top:-5px;bottom:auto}
+energy-manager-layout .em-height-handle{display:none;position:absolute;left:12px;right:12px;bottom:0;height:16px;z-index:9;pointer-events:auto;cursor:ns-resize;touch-action:none;align-items:center;justify-content:center}
+energy-manager-layout .em-height-handle.em-top{top:0;bottom:auto}
 energy-manager-layout .em-editing .em-tile:is(:hover,:focus-within,.em-selected,.em-resizing,.em-dragging)>.em-height-handle{display:flex}
-energy-manager-layout .em-height-handle::after{content:"";height:4px;width:32px;border-radius:4px;background:var(--primary-color,#03a9f4);opacity:.75}
+energy-manager-layout .em-height-handle::after{content:"";height:4px;width:32px;border-radius:4px;background:var(--primary-color,#03a9f4);opacity:.75;pointer-events:none}
 
 energy-manager-layout .em-row.em-target{outline:2px dashed var(--primary-color,#03a9f4);outline-offset:2px;border-radius:6px}
 energy-manager-layout .em-drop-end{min-height:32px;border:1px dashed transparent;border-radius:6px}
@@ -124,7 +124,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         if(card.isConnected&&card.hass!==value)card.hass=value;
       }
       this._ensureProfiles();
-      if(this._placed?.some(r=>Number.isInteger(r.h))&&this._heightFrame==null)this._heightFrame=requestAnimationFrame(()=>{this._heightFrame=null;if(this.isConnected)for(const r of this._placed||[])if(Number.isInteger(r.h))this._applyCardHeight(r);});
+      if(this._placed?.some(r=>Number.isInteger(r.h))&&this._heightFrame==null)this._heightFrame=requestAnimationFrame(()=>{this._heightFrame=null;if(this.isConnected&&!this._activeResize)for(const r of this._placed||[])if(Number.isInteger(r.h))this._applyCardHeight(r);});
     }
     get hass(){return this._hass;}
     set lovelace(value){
@@ -142,7 +142,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       window.removeEventListener('resize',this._onViewportChange);
       if(this._scrollFrame!==null){cancelAnimationFrame(this._scrollFrame);this._scrollFrame=null;}
       this._generation++;this._fetching=false;
-      this._reflowMounted=null;this._refreshMounted=null;this._toggleMountedMode=null;this._syncMountedVisibility=null;this._placementObserver?.disconnect();if(this._placementFrame!=null)cancelAnimationFrame(this._placementFrame);this._placementFrame=null;
+      this._activeResize?.();this._reflowMounted=null;this._refreshMounted=null;this._toggleMountedMode=null;this._syncMountedVisibility=null;this._placementObserver?.disconnect();if(this._placementFrame!=null)cancelAnimationFrame(this._placementFrame);this._placementFrame=null;
       this._releaseAll();this.replaceChildren();
     }
     _ensureProfiles(){
@@ -435,7 +435,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       return toolbar;
     }
     _render(){if(!this.isConnected||!this._config)return;
-      this._reflowMounted=null;this._refreshMounted=null;this._toggleMountedMode=null;this._syncMountedVisibility=null;this._placementObserver?.disconnect();if(this._placementFrame!=null)cancelAnimationFrame(this._placementFrame);this._placementFrame=null;
+      this._activeResize?.();this._reflowMounted=null;this._refreshMounted=null;this._toggleMountedMode=null;this._syncMountedVisibility=null;this._placementObserver?.disconnect();if(this._placementFrame!=null)cancelAnimationFrame(this._placementFrame);this._placementFrame=null;
       this._eligibility=this._eligibilitySignature();
       if(this._scrollFrame!==null){cancelAnimationFrame(this._scrollFrame);this._scrollFrame=null;}
       if(!this._hass||!this._profilesReady){
@@ -849,7 +849,8 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
     _wireResize(handle,tile,i,side,columns){
       handle.addEventListener('pointerdown',event=>{
         if(!this._editing||event.button!==0||this._state(i).locked||this._profileBusy)return;
-        const original=this._placed?.find(r=>r.index===i);if(!original)return;
+        const placed=this._placed?.find(r=>r.index===i);if(!placed||this._activeResize)return;
+        const original={...placed};
         event.preventDefault();event.stopPropagation();
         const pitch=(columns.clientWidth+9)/this._divisions(),startX=event.clientX;
         const overlay=el('div','em-resize-preview');columns.append(overlay);
@@ -862,6 +863,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         };
         const move=e=>{
           if(e.pointerId!==event.pointerId)return;
+          e.preventDefault();
           if(vertical){const dy=e.clientY-startY,bottom=original.y+original.height;let edge=side==='top'?original.y+dy:bottom+dy;const edges=(this._placed||[]).filter(r=>r.index!==i).flatMap(r=>[r.y,r.y+r.height,r.y-9,r.y+r.height+9]);const snap=edges.filter(v=>Math.abs(v-edge)<=16).sort((a,b)=>Math.abs(a-edge)-Math.abs(b-edge))[0];if(snap!==undefined)edge=snap;if(side==='top'){y=Math.round(Math.max(0,bottom-10000,Math.min(bottom-minHeight,edge)));h=Math.round(bottom-y);}else h=Math.round(Math.max(minHeight,Math.min(10000,edge-original.y)));preview();return;}
           const delta=Math.round((e.clientX-startX)/pitch);
           if(side==='left'){x=Math.max(0,Math.min(original.x+original.w-1,original.x+delta));w=original.x+original.w-x;}
@@ -870,13 +872,13 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         };
         const finish=(e,cancelled=false)=>{
           if(e.pointerId!==event.pointerId)return;
-          handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',up);handle.removeEventListener('pointercancel',cancel);handle.removeEventListener('lostpointercapture',cancel);
+          window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',cancel,true);window.removeEventListener('blur',abort);this._activeResize=null;
           overlay.remove();tile.classList.remove('em-resizing');
           if(!cancelled&&tile.isConnected&&(x!==original.x||w!==original.w||Math.abs(y-original.y)>=1||Math.abs(h-original.height)>=1))this._setFractional(i,x,w,y,vertical?Math.round(h):undefined);
         };
-        const up=e=>finish(e),cancel=e=>finish(e,true);
-        tile.classList.add('em-resizing');handle.setPointerCapture(event.pointerId);preview();
-        handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',up);handle.addEventListener('pointercancel',cancel);handle.addEventListener('lostpointercapture',cancel);
+        const up=e=>{move(e);finish(e);},cancel=e=>finish(e,true),abort=()=>finish(event,true);
+        this._activeResize=abort;tile.classList.add('em-resizing');preview();
+        window.addEventListener('pointermove',move,{capture:true,passive:false});window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',cancel,true);window.addEventListener('blur',abort);
       });
     }
     _hideOnCurrentDevice(i){const st=this._state(i),device=this._viewDevice();if(st.locked&&st.lock_device===device)return;const hiddenDevices=st.hidden?DEVICES.filter(d=>d!==device):[...st.hidden_devices];if(!hiddenDevices.includes(device))hiddenDevices.push(device);this._update(i,{hidden:false,hidden_devices:hiddenDevices},device);}
