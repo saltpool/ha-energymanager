@@ -130,8 +130,10 @@ def validate_tabs(tabs: object, *, migration: bool = False) -> list[dict]:
                 raise ValueError("Invalid fractional card collection")
             for card_id, position in positions.items():
                 if (not isinstance(card_id, str) or not 1 <= len(card_id) <= 120 or
-                        not isinstance(position, dict) or set(position) != {"x", "w", "y"} or
-                        any(type(position[k]) is not int for k in position) or
+                        not isinstance(position, dict) or not {"x", "w", "y"} <= set(position) or
+                        not set(position) <= {"x", "w", "y", "normal"} or
+                        ("normal" in position and position["normal"] is not True) or
+                        any(type(position[k]) is not int for k in ("x", "w", "y")) or
                         not 0 <= position["x"] < 96 or not 1 <= position["w"] <= 96 or
                         position["x"] + position["w"] > 96 or not 0 <= position["y"] <= 1000000):
                     raise ValueError("Invalid fractional card position")

@@ -39,7 +39,7 @@ energy-manager-layout .em-row{display:grid;grid-template-columns:repeat(12,minma
 energy-manager-layout .em-tile{min-width:0;position:relative;flex-shrink:0;display:flex;flex-direction:column}
 energy-manager-layout .em-card{min-width:0;width:100%;display:block}
 energy-manager-layout .em-edithead{display:none;align-items:center;gap:4px;font-size:12px;padding:3px 4px;background:var(--secondary-background-color,#303030);border:1px dashed var(--divider-color,#777);border-radius:7px 7px 0 0;height:30px;min-height:30px;max-height:30px;flex-shrink:0;overflow:hidden;white-space:nowrap}
-energy-manager-layout .em-editing .em-edithead{display:flex}
+energy-manager-layout .em-editing .em-edithead{display:flex;position:absolute;top:0;left:0;right:0;z-index:5}
 energy-manager-layout .em-title{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-weight:600}
 energy-manager-layout .em-grip{cursor:grab;touch-action:none;font-size:16px;padding:1px 5px}
 energy-manager-layout .em-grip.em-locked{cursor:not-allowed;opacity:.35}
@@ -279,7 +279,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
     _divisions(){return this._columnCount()*12;}
     _fractional(){return this._activeTab()?.fractional_layouts?.[this._viewDevice()]||{};}
     _validFractional(value){
-      return value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).every(d=>DEVICES.includes(d)&&value[d]&&typeof value[d]==='object'&&!Array.isArray(value[d])&&Object.keys(value[d]).length<=500&&Object.entries(value[d]).every(([id,p])=>id.length>0&&id.length<=120&&p&&Object.keys(p).length===3&&Number.isInteger(p.x)&&p.x>=0&&p.x<96&&Number.isInteger(p.w)&&p.w>=1&&p.x+p.w<=96&&Number.isInteger(p.y)&&p.y>=0&&p.y<=1000000));
+      return value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).every(d=>DEVICES.includes(d)&&value[d]&&typeof value[d]==='object'&&!Array.isArray(value[d])&&Object.keys(value[d]).length<=500&&Object.entries(value[d]).every(([id,p])=>id.length>0&&id.length<=120&&p&&Object.keys(p).every(k=>['x','w','y','normal'].includes(k))&&(p.normal===undefined||p.normal===true)&&Number.isInteger(p.x)&&p.x>=0&&p.x<96&&Number.isInteger(p.w)&&p.w>=1&&p.x+p.w<=96&&Number.isInteger(p.y)&&p.y>=0&&p.y<=1000000));
     }
     _pins(){return this._activeTab()?.locked_positions?.[this._viewDevice()]||{};}
     _validPins(value){
@@ -300,9 +300,9 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       const span=device==='desktop'?state.span:(validColumns(p?.span)?p.span:1);
       return {col,span:Math.min(span,this._columnCount(device)-col),width:Number.isInteger(p?.width)&&p.width>=1&&p.width<=12?p.width:state.width};
     }
-    _storeFractional(i,x,w,y){
+    _storeFractional(i,x,w,y,normal=true){
       const tab=this._activeTab(),device=this._viewDevice(),id=this._meta(i).id;
-      tab.fractional_layouts={...tab.fractional_layouts,[device]:{...this._fractional(),[id]:{x,w,y:Math.max(0,Math.round(y))}}};
+      tab.fractional_layouts={...tab.fractional_layouts,[device]:{...this._fractional(),[id]:{x,w,y:Math.max(0,Math.round(y)),...(normal?{normal:true}:{})}}};
     }
     _setFractional(i,x,w,y){
       if(!this._editing||!this._canArrange()||this._profileBusy||this._state(i).locked)return;
@@ -412,7 +412,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         const importBtn=button('↑ Import layout',()=>fileInput.click());
         importBtn.disabled=this._busy||this._profileBusy;actions.append(importBtn);
       }
-      const customise=button(this._editing?'✓ Finish customising':'✥ Customise',()=>{this._editing=!this._editing;this._render();});actions.append(customise);
+      const customise=button(this._editing?'✓ Finish customising':'✥ Customise',()=>{if(this._editing){for(const r of this._placed||[])if(!r.fixed&&r.index!==undefined)this._storeFractional(r.index,r.x,r.w,r.y);this._preserveOnRender=true;this._editing=false;this._render();this._save();}else{this._editing=true;this._render();}});actions.append(customise);
       actions.append(button('☷ Show / hide',()=>{this._picker=!this._picker;this._render();}));
       if(this._editing){
         const columnSettings=el('div','em-column-settings');columnSettings.append(el('span','','Columns:'));
@@ -498,7 +498,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
           const pin=state0.locked?pins[id]:null,p=saved[id];
           const w=Math.min(this._divisions(),p?.w??(pin?pin.span*pin.width:w0));
           const x=Math.max(0,Math.min(this._divisions()-w,p?.x??(pin?pin.col*12+pin.x:legacyX)));
-          const entry={index:idx,x,w,y:p?.y??pin?.y??0,locked:state0.locked,explicit:!!p||!!pin,legacyGroup:col+':'+row};
+          const entry={index:idx,x,w,y:p?.y??pin?.y??0,locked:state0.locked,explicit:!!p||!!pin,normal:p?.normal===true,legacyGroup:col+':'+row};
           const state=this._state(idx),m=this._meta(idx),tile=el('div','em-tile');tile.dataset.id=m.id;const head=el('div','em-edithead'),grip=el('span','em-grip','⠿');grip.title=state.locked?'Unlock this card to move it':canArrange?'Drag this card':'Customise to move this card';grip.draggable=canArrange&&!state.locked;if(state.locked||!canArrange)grip.classList.add('em-locked');head.append(grip,el('span','em-title',m.name));if(this._editing){const lock=button(state.locked?'🔒 Locked':'🔓 Lock',()=>this._update(idx,{locked:!this._state(idx).locked,lock_device:this._state(idx).locked?null:this._viewDevice()}));lock.title=state.locked?'Allow this card to be moved or resized':'Prevent moving and resizing this card';if(state.locked)lock.classList.add('em-locked-button');head.append(lock);}if(!m.required&&!(state.locked&&state.lock_device===this._viewDevice()))head.append(button('Hide',()=>this._hideOnCurrentDevice(idx)));const body=el('div','em-card');this._mountCard(idx,body);const companion=this._companion(idx);if(this._eligible(idx)&&companion>=0)this._mountCard(companion,body);tile.append(head,body);
           if(canArrange&&!state.locked){
             for(const side of ['left','right']){
@@ -567,19 +567,19 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       return placed;
     }
     _placeDivisions(columns,entries,editing){
-      const gap=9,priority=this._placementPriority;let preserve=!!this._preserveOnRender||priority===undefined;this._preserveOnRender=false;
+      const gap=9,priority=this._placementPriority,legacy=!Object.values(this._fractional()).some(p=>p.normal===true)&&entries.some(r=>r.explicit);let preserve=!!this._preserveOnRender||priority===undefined;this._preserveOnRender=false;
       const place=()=>{
         if(!columns.isConnected||columns.clientWidth<=0)return;
         const pitch=(columns.clientWidth+gap)/this._divisions(),horizontalGap=Math.min(gap,pitch/2);
         for(const r of entries){r.node.style.left=r.x*pitch+'px';r.node.style.width=Math.max(1,r.w*pitch-horizontalGap)+'px';}
         const header=30;
-        const measured=entries.map(r=>({...r,height:r.node.getBoundingClientRect().height+(!editing&&!r.fixed?header:0)}));
+        const measured=entries.map(r=>({...r,height:r.node.getBoundingClientRect().height+(legacy&&!r.fixed?header:0)}));
         const packed=this._packDivisions(measured,this._divisions(),gap,preserve,priority);
-        const displayed=editing?packed:this._normalPositions(packed,gap,header);
+        const displayed=legacy?this._normalPositions(packed,gap,header):packed;
         for(const r of displayed)r.node.style.top=r.y+'px';
         this._placed=displayed;
         if(priority!==undefined){for(const r of packed){const original=entries.find(e=>e.index===r.index);if(original&&!r.fixed){original.y=r.y;original.explicit=true;}}preserve=true;}
-        for(const r of packed)if(r.locked&&!r.explicit){r.explicit=true;const original=entries.find(e=>e.index===r.index);if(original){original.explicit=true;original.y=r.y;}this._storeFractional(r.index,r.x,r.w,r.y);}
+        for(const r of packed)if(r.locked&&!r.explicit){r.explicit=true;const original=entries.find(e=>e.index===r.index);if(original){original.explicit=true;original.y=r.y;}this._storeFractional(r.index,r.x,r.w,r.y,!legacy);}
         columns.style.height=Math.max(editing?80:0,...displayed.map(r=>r.y+r.height))+(editing?48:0)+'px';
       };
       const schedule=()=>{if(this._placementFrame!=null)return;this._placementFrame=requestAnimationFrame(()=>{this._placementFrame=null;place();});};
@@ -715,7 +715,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
     _exportLayout(){
       if(this._busy||this._profileBusy){this._error='Finish saving the layout before exporting.';this._render();return;}
       const name=this._profiles.find(p=>p.id===this._activeProfile)?.name||'Overview';
-      const data={format:'energy-manager-layout-profile',version:3,name,columns:this._baseColumnCount(),device_columns:this._deviceColumns(),device_layouts:this._deviceLayouts(),locked_positions:this._activeTab()?.locked_positions||{},fractional_layouts:this._activeTab()?.fractional_layouts||{},cards:this._payload()};
+      const data={format:'energy-manager-layout-profile',version:4,name,columns:this._baseColumnCount(),device_columns:this._deviceColumns(),device_layouts:this._deviceLayouts(),locked_positions:this._activeTab()?.locked_positions||{},fractional_layouts:this._activeTab()?.fractional_layouts||{},cards:this._payload()};
       const blob=new Blob([JSON.stringify(data,null,2)+'\n'],{type:'application/json'});
       const url=URL.createObjectURL(blob);
       const link=el('a');
@@ -729,8 +729,8 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       try{
         if(file.size>300000)throw new Error('File is too large (300 KB maximum).');
         const data=JSON.parse(await file.text());
-        if(!data||Array.isArray(data)||typeof data!=='object'||data.format!=='energy-manager-layout-profile'||![1,2,3].includes(data.version)||!data.cards||Array.isArray(data.cards)||typeof data.cards!=='object')
-          throw new Error('Not a supported Energy Manager layout export (format version 1, 2 or 3).');
+        if(!data||Array.isArray(data)||typeof data!=='object'||data.format!=='energy-manager-layout-profile'||![1,2,3,4].includes(data.version)||!data.cards||Array.isArray(data.cards)||typeof data.cards!=='object')
+          throw new Error('Not a supported Energy Manager layout export (format version 1, 2, 3 or 4).');
         const columns=data.columns===undefined?DEFAULT_COLUMNS:data.columns;
         if(!validColumns(columns))throw new Error('Invalid column count (must be 1–8).');
         if(data.device_columns!==undefined&&!validDeviceColumns(data.device_columns))throw new Error('Invalid tablet/mobile column count (must be 1–8).');
