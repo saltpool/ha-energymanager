@@ -136,7 +136,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       window.removeEventListener('resize',this._onViewportChange);
       if(this._scrollFrame!==null){cancelAnimationFrame(this._scrollFrame);this._scrollFrame=null;}
       this._generation++;this._fetching=false;
-      this._placementObserver?.disconnect();if(this._placementFrame!=null)cancelAnimationFrame(this._placementFrame);this._placementFrame=null;
+      this._reflowMounted=null;this._placementObserver?.disconnect();if(this._placementFrame!=null)cancelAnimationFrame(this._placementFrame);this._placementFrame=null;
       this._releaseAll();this.replaceChildren();
     }
     _ensureProfiles(){
@@ -323,11 +323,12 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       this._storeFractional(i,x,w,y);
       this._placementPriority=i;
       this._error='';
-      if(this._record(before)){this._render();this._save();}
+      if(this._record(before)){if(!this._reflowMounted?.(i))this._render();this._syncHistoryButtons();this._save();}
     }
     _blocked(i,x,w,y,height){
       return (this._placed||[]).some(r=>r.index!==i&&(r.fixed||r.locked)&&x<r.x+r.w&&r.x<x+w&&y<r.y+r.height&&r.y<y+height);
     }
+    _syncHistoryButtons(){const h=this._history(),undo=this.querySelector('.em-undo'),redo=this.querySelector('.em-redo');if(undo)undo.disabled=!h.undo.length||this._profileBusy;if(redo)redo.disabled=!h.redo.length||this._profileBusy;}
     _history(){
       if(!this._histories.has(this._activeProfile))this._histories.set(this._activeProfile,{undo:[],redo:[]});
       return this._histories.get(this._activeProfile);
@@ -376,7 +377,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         window.scrollTo(snapshot.windowX,snapshot.windowY);
     }
     _render(){if(!this.isConnected||!this._config)return;
-      this._placementObserver?.disconnect();if(this._placementFrame!=null)cancelAnimationFrame(this._placementFrame);this._placementFrame=null;
+      this._reflowMounted=null;this._placementObserver?.disconnect();if(this._placementFrame!=null)cancelAnimationFrame(this._placementFrame);this._placementFrame=null;
       this._eligibility=this._eligibilitySignature();
       if(this._scrollFrame!==null){cancelAnimationFrame(this._scrollFrame);this._scrollFrame=null;}
       if(!this._hass||!this._profilesReady){
@@ -434,8 +435,8 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         }
         actions.append(columnSettings);
         const history=this._history();
-        const undo=button('↶ Undo',()=>this._travel('undo'));undo.disabled=!history.undo.length||this._profileBusy;actions.append(undo);
-        const redo=button('↷ Redo',()=>this._travel('redo'));redo.disabled=!history.redo.length||this._profileBusy;actions.append(redo);
+        const undo=button('↶ Undo',()=>this._travel('undo'));undo.classList.add('em-undo');undo.disabled=!history.undo.length||this._profileBusy;actions.append(undo);
+        const redo=button('↷ Redo',()=>this._travel('redo'));redo.classList.add('em-redo');redo.disabled=!history.redo.length||this._profileBusy;actions.append(redo);
         actions.append(button('↺ Reset defaults',()=>{if(this._profileBusy)return;if(confirm('Restore desktop/tablet/mobile columns to 3/2/1 and the default arrangement and visibility of all optional cards?')){const before=this._snapshot();this._setColumnCount(DEFAULT_COLUMNS);this._activeTab().device_columns={...DEFAULT_DEVICE_COLUMNS};this._activeTab().device_layouts={};this._activeTab().locked_positions={};this._activeTab().fractional_layouts={};this._layout={};if(this._record(before)){this._render();this._save();}}}));
         actions.append(button('⟳ Reload saved',()=>{if(this._busy||this._profileBusy)return;this._dirty=false;this._histories.delete(this._activeProfile);this._fetch();}));
       }
@@ -575,23 +576,46 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       return placed;
     }
     _placeDivisions(columns,entries,editing){
-      const gap=9,priority=this._placementPriority,legacy=!Object.values(this._fractional()).some(p=>p.normal===true)&&entries.some(r=>r.explicit);let preserve=!!this._preserveOnRender||priority===undefined;this._preserveOnRender=false;
+      const gap=9;
+      let priority=this._placementPriority,legacy=!Object.values(this._fractional()).some(p=>p.normal===true)&&entries.some(r=>r.explicit),preserve=!!this._preserveOnRender||priority===undefined;
+      this._preserveOnRender=false;
+      let lastWidth=-1,lastHeights=new Map(),force=true;
+      const byIndex=new Map(entries.map(r=>[r.index,r]));
+      const setStyle=(node,key,value)=>{if(node.style[key]!==value)node.style[key]=value;};
       const place=()=>{
-        if(!columns.isConnected||columns.clientWidth<=0)return;
-        const pitch=(columns.clientWidth+gap)/this._divisions(),horizontalGap=Math.min(gap,pitch/2);
-        for(const r of entries){r.node.style.left=r.x*pitch+'px';r.node.style.width=Math.max(1,r.w*pitch-horizontalGap)+'px';}
+        if(!columns.isConnected||columns.clientWidth<=0)return false;
+        const total=columns.clientWidth,pitch=(total+gap)/this._divisions(),horizontalGap=Math.min(gap,pitch/2);
+        for(const r of entries){setStyle(r.node,'left',r.x*pitch+'px');setStyle(r.node,'width',Math.max(1,r.w*pitch-horizontalGap)+'px');}
         const header=30;
         const measured=entries.map(r=>({...r,height:r.node.getBoundingClientRect().height+(legacy&&!r.fixed?header:0)}));
+        if(!force&&total===lastWidth&&measured.every(r=>Math.abs((lastHeights.get(r.index)??-100)-r.height)<.25))return true;
+        force=false;lastWidth=total;lastHeights=new Map(measured.map(r=>[r.index,r.height]));
         const packed=this._packDivisions(measured,this._divisions(),gap,preserve,priority);
         const displayed=legacy?this._normalPositions(packed,gap,header):packed;
-        for(const r of displayed)r.node.style.top=r.y+'px';
+        for(const r of displayed)setStyle(r.node,'top',r.y+'px');
         this._placed=displayed;
-        if(priority!==undefined){for(const r of packed){const original=entries.find(e=>e.index===r.index);if(original&&!r.fixed){original.y=r.y;original.explicit=true;}}preserve=true;}
-        for(const r of packed)if(r.locked&&!r.explicit){r.explicit=true;const original=entries.find(e=>e.index===r.index);if(original){original.explicit=true;original.y=r.y;}this._storeFractional(r.index,r.x,r.w,r.y,!legacy);}
-        columns.style.height=Math.max(editing?80:0,...displayed.map(r=>r.y+r.height))+(editing?48:0)+'px';
+        if(priority!==undefined){
+          for(const r of packed){const original=byIndex.get(r.index);if(original&&!r.fixed){original.y=r.y;original.explicit=true;}}
+          preserve=true;priority=undefined;
+        }
+        for(const r of packed)if(r.locked&&!r.explicit){r.explicit=true;const original=byIndex.get(r.index);if(original){original.explicit=true;original.y=r.y;}this._storeFractional(r.index,r.x,r.w,r.y,!legacy);}
+        setStyle(columns,'height',Math.max(editing?80:0,...displayed.map(r=>r.y+r.height))+(editing?48:0)+'px');
+        return true;
       };
       const schedule=()=>{if(this._placementFrame!=null)return;this._placementFrame=requestAnimationFrame(()=>{this._placementFrame=null;place();});};
-      place();this._placementObserver=new ResizeObserver(schedule);this._placementObserver.observe(columns);
+      place();
+      this._reflowMounted=i=>{
+        if(!columns.isConnected||!byIndex.has(i)||!editing)return false;
+        const saved=this._fractional();
+        if(entries.some(r=>!r.fixed&&!saved[this._meta(r.index).id]))return false;
+        for(const r of entries){if(r.fixed)continue;const p=saved[this._meta(r.index).id];r.x=p.x;r.w=p.w;r.y=p.y;r.explicit=true;r.normal=true;}
+        legacy=false;preserve=false;priority=i;force=true;
+        if(!place())return false;
+        for(const r of this._placed)if(!r.fixed)this._storeFractional(r.index,r.x,r.w,r.y);
+        this._placementPriority=undefined;
+        return true;
+      };
+      this._placementObserver=new ResizeObserver(schedule);this._placementObserver.observe(columns);
       for(const r of entries)this._placementObserver.observe(r.node);
     }
     _snapDrop(i,x,w,y,height){
