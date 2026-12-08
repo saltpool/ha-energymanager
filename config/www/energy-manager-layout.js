@@ -182,7 +182,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         this._layout=cards;
       }
       this._setColumnCount(n,device);this._error='';
-      if(this._record(before)){this._render();this._save();}
+      if(this._record(before)){if(!this._syncMountedVisibility?.(true))this._render();this._syncHistoryButtons();this._save();}
     }
     _desiredCards(){
       const wanted=new Set();
@@ -352,7 +352,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       to.push(this._snapshot());
       if(to.length>this._historyLimit)to.shift();
       const snapshot=JSON.parse(from.pop());this._setColumnCount(snapshot.columns);this._activeTab().device_columns=deviceColumns(snapshot.device_columns,snapshot.columns);this._activeTab().device_layouts=snapshot.device_layouts||{};this._activeTab().locked_positions=snapshot.locked_positions||{};this._activeTab().fractional_layouts=snapshot.fractional_layouts||{};this._layout=snapshot.cards;
-      if(!this._refreshMounted?.())this._render();
+      if(!this._refreshMounted?.()&&!this._syncMountedVisibility?.(true))this._render();
       this._syncHistoryButtons();this._save();
     }
     _scrollSnapshot(){
@@ -618,7 +618,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       let priority=this._placementPriority,legacy=!Object.values(this._fractional()).some(p=>p.normal===true)&&entries.some(r=>r.explicit),preserve=!!this._preserveOnRender||priority===undefined;
       this._preserveOnRender=false;
       let lastWidth=-1,lastHeights=new Map(),force=true;
-      const byIndex=new Map(entries.map(r=>[r.index,r])),device=this._viewDevice(),profile=this._activeProfile,divisions=this._divisions();let visible=this._visibleEligibilitySignature();
+      const byIndex=new Map(entries.map(r=>[r.index,r])),device=this._viewDevice(),profile=this._activeProfile;let divisions=this._divisions(),visible=this._visibleEligibilitySignature();
       const setStyle=(node,key,value)=>{if(node.style[key]!==value)node.style[key]=value;};
       const place=()=>{
         if(!columns.isConnected||columns.clientWidth<=0)return false;
@@ -690,8 +690,9 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         force=true;place();
         return true;
       };
-      this._syncMountedVisibility=()=>{
-        if(!columns.isConnected||columns.clientWidth<=0||device!==this._viewDevice()||profile!==this._activeProfile||divisions!==this._divisions())return false;
+      this._syncMountedVisibility=(allowColumnChange=false)=>{
+        if(!columns.isConnected||columns.clientWidth<=0||device!==this._viewDevice()||profile!==this._activeProfile||(!allowColumnChange&&divisions!==this._divisions()))return false;
+        divisions=this._divisions();
         const specs=this._gridSpecs(),nextIds=new Set(specs.map(r=>r.index)),wanted=this._desiredCards();
         const scroll=this._scrollSnapshot();
         for(const r of entries){if(!nextIds.has(r.index)){this._placementObserver?.unobserve(r.node);r.node.remove();byIndex.delete(r.index);}}
@@ -703,6 +704,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
           else{this._mountGridEntry(spec,columns,editing);byIndex.set(spec.index,spec);this._placementObserver?.observe(spec.node);next.push(spec);}
         }
         entries.splice(0,entries.length,...next);
+        if(allowColumnChange){const toolbar=columns.parentElement?.querySelector('.em-toolbar');if(toolbar)toolbar.replaceWith(this._buildToolbar());}
         visible=this._visibleEligibilitySignature();this._visibleEligibility=visible;
         legacy=!Object.values(this._fractional()).some(p=>p.normal===true)&&entries.some(r=>r.explicit);
         preserve=true;priority=undefined;force=true;
