@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# License: https://polyformproject.org/licenses/noncommercial/1.0.0
+
 """Approve and execute one-off Energy Manager loads in Home Assistant."""
 
 import asyncio

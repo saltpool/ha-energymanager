@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// License: https://polyformproject.org/licenses/noncommercial/1.0.0
+
 (() => {
   const TAG = 'energy-manager-layout';
   if (customElements.get(TAG)) return;

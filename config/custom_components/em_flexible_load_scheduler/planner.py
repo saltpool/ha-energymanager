@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# License: https://polyformproject.org/licenses/noncommercial/1.0.0
+
 """Server-side forecast replay for approved loads, using epoch seconds."""
 
 from collections.abc import Mapping

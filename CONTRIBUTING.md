@@ -85,3 +85,7 @@ Contributions are reviewed for fit, maintainability, compatibility and safety. C
 Please be patient and respectful during review. Community contributions are appreciated, but submission does not guarantee inclusion or a specific review timeframe.
 
 Thank you for helping make Energy Manager better for everyone!
+
+## Component licensing
+
+Before contributing, review [LICENSING.md](LICENSING.md). Contributions to the Dashboard Layout Manager and Flexible Load Scheduler must be submitted under their PolyForm Noncommercial License 1.0.0 terms, and you must have the necessary rights to do so. Other contributions retain the applicable existing licence. Do not incorporate third-party code whose terms are incompatible with the receiving component's licence.

@@ -166,3 +166,7 @@ For installation, updates, documentation and further information, visit:
 ---
 
 *Developed in Australia, for Australian electricity markets.* 🇦🇺
+
+## Licensing
+
+The Dashboard Layout Manager and Flexible Load Scheduler are licensed separately under the [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0). Other Energy Manager code retains its existing GPL v2 licence, and third-party material retains its applicable licence. See [LICENSING.md](LICENSING.md) for the exact scope and commercial licensing information.

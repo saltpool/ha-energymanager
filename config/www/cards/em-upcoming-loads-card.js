@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// License: https://polyformproject.org/licenses/noncommercial/1.0.0
+
 const domain = "em_flexible_load_scheduler";
 const options = {
   running: "Show running loads", upcoming: "Show upcoming scheduled loads",

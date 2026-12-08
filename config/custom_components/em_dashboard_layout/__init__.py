@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# License: https://polyformproject.org/licenses/noncommercial/1.0.0
+
 """Shared Energy Manager dashboard layouts with server-side named profiles."""
 from __future__ import annotations
 
