@@ -124,6 +124,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         if(card.isConnected&&card.hass!==value)card.hass=value;
       }
       this._ensureProfiles();
+      if(this._placed?.some(r=>Number.isInteger(r.h))&&this._heightFrame==null)this._heightFrame=requestAnimationFrame(()=>{this._heightFrame=null;if(this.isConnected)for(const r of this._placed||[])if(Number.isInteger(r.h))this._applyCardHeight(r);});
     }
     get hass(){return this._hass;}
     set lovelace(value){
@@ -536,6 +537,43 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       }
       return entries;
     }
+    _heightCharts(host){
+      const queue=[host],seen=new Set(),charts=[];
+      while(queue.length){
+        const node=queue.shift();if(!node||seen.has(node))continue;seen.add(node);
+        if(node.localName==='apexcharts-card'){charts.push(node);continue;}
+        if(node.localName==='svg')continue;
+        if(node.shadowRoot)queue.push(...node.shadowRoot.children);
+        queue.push(...(node.children||[]));
+      }
+      return charts;
+    }
+    _resizeHeightCharts(info,target){
+      const charts=this._heightCharts(info.host);
+      if(!info.charts)info.charts=new Map();
+      for(const [card,record] of info.charts)if(!charts.includes(card)||card._apexChart!==record.chart)info.charts.delete(card);
+      for(const card of charts){
+        const chart=card._apexChart,graph=card.shadowRoot?.querySelector('#graph');
+        if(!chart?.updateOptions||!graph)continue;
+        let record=info.charts.get(card);
+        if(!record){
+          const canvas=graph.querySelector('.apexcharts-canvas');
+          const natural=canvas?.getBoundingClientRect().height||graph.getBoundingClientRect().height;
+          if(natural<=0)continue;
+          record={chart,natural,original:chart.w?.config?.chart?.height??'auto',last:null};info.charts.set(card,record);
+        }
+        const height=Math.max(40,Math.round(record.natural+Math.max(0,target-info.natural)/Math.max(1,charts.length)));
+        if(record.last===height)continue;
+        record.last=height;
+        try{Promise.resolve(chart.updateOptions({chart:{height}},false,false,false)).catch(()=>{record.last=null;});}catch(e){record.last=null;}
+      }
+    }
+    _restoreHeightCharts(info){
+      for(const record of info.charts?.values()||[]){
+        try{Promise.resolve(record.chart.updateOptions({chart:{height:record.original}},false,false,false)).catch(()=>{});}catch(e){}
+      }
+      info.charts?.clear();
+    }
     _heightSurface(host){
       const queue=[host],seen=new Set();
       while(queue.length){
@@ -553,6 +591,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       const surfaces=r.heightSurfaces;
       for(const [host,info] of surfaces){
         if(!custom||!hosts.includes(host)||!info.surface.isConnected){
+          this._restoreHeightCharts(info);
           for(const [key,value,priority] of info.original){if(value)info.surface.style.setProperty(key,value,priority);else info.surface.style.removeProperty(key);}
           surfaces.delete(host);
         }
@@ -563,7 +602,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         if(!info){
           const surface=this._heightSurface(host);if(!surface)return null;
           const keys=['min-height','box-sizing','display','flex-direction','justify-content'];
-          info={surface,original:keys.map(key=>[key,surface.style.getPropertyValue(key),surface.style.getPropertyPriority(key)]),natural:Math.ceil(surface.getBoundingClientRect().height)};
+          info={host,surface,original:keys.map(key=>[key,surface.style.getPropertyValue(key),surface.style.getPropertyPriority(key)]),natural:Math.ceil(surface.getBoundingClientRect().height)};
           surfaces.set(host,info);
         }
         return info;
@@ -571,9 +610,10 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       if(!active.length)return;
       const base=active.reduce((sum,info)=>sum+info.natural,0),extra=Math.max(0,r.h-base);
       for(const info of active){
-        const target=Math.max(info.natural,Math.round(info.natural+extra/active.length))+'px';
+        const height=Math.max(info.natural,Math.round(info.natural+extra/active.length)),target=height+'px';
         const style=info.surface.style;
         for(const [key,value] of [['min-height',target],['box-sizing','border-box']])if(style.getPropertyValue(key)!==value)style.setProperty(key,value);
+        this._resizeHeightCharts(info,height);
         const type=info.surface.getRootNode()?.host?.localName;
         if(type==='hui-entities-card'||type==='hui-button-card'){
           for(const [key,value] of [['display','flex'],['flex-direction','column'],['justify-content','center']])if(style.getPropertyValue(key)!==value)style.setProperty(key,value);
