@@ -550,7 +550,8 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       return charts;
     }
     _resizeHeightCharts(info,target,measureOnly=false){
-      const charts=this._heightCharts(info.surface);
+      const owner=info.surface.getRootNode()?.host;
+      const charts=this._heightCharts(owner?.localName==='apexcharts-card'?owner:info.surface);
       if(!info.charts)info.charts=new Map();
       for(const [card,record] of info.charts)if(!charts.includes(card)||card._apexChart!==record.chart)info.charts.delete(card);
       for(const card of charts){
