@@ -1,6 +1,35 @@
 # Changelog
 
 <details open>
+<summary><strong>2.2.0 - 2027-02-xx</strong></summary>
+
+### Added
+* New features added to Dashboard Layout card
+  * Multi-column card spanning.
+  * Fractional card widths across multiple columns.
+  * Free-form card positioning.
+  * Horizontal resizing from either edge.
+  * Vertical resizing from the top and bottom edges.
+  * Automatic restoration of card heights.
+  * Responsive chart and card content resizing.
+  * Improved automatic gap filling and card repositioning.
+  * Improved locking to preserve exact card positions.
+  * Hover-based customisation controls.
+  * Intelligent snapping and visual alignment guides.
+  * Dashboard tab duplication.
+  * Copying layouts between device types, optionally including column counts.
+  * Improved layout persistence and save verification.
+  * Significant dashboard performance improvements.
+  * Selective card loading and rendering when switching tabs or customising layouts.
+  * Configuration-driven card resizing policies.
+ 
+#### Changed
+
+#### Fixed
+
+</details>
+
+<details>
 <summary><strong>2.1.0 - 2026-12-05</strong></summary>
 
 ### Added
