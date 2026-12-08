@@ -233,7 +233,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
     }
     _deviceClass(){const w=window.innerWidth;return w<=590?'mobile':w<=900?'tablet':'desktop';}
     _deviceHidden(state){const device=this._viewDevice();return state.locked&&state.lock_device===device?false:state.hidden||state.hidden_devices.includes(device);}
-    _meta(i){const o=this._configs[i]?.view_layout||{};return{id:String(o.em_id||`card-${i}`),name:String(o.em_name||`Card ${i+1}`),fixed:!!o.em_fixed,required:!!o.em_required&&this._activeProfile==='primary',defaultTab:String(o.em_default_tab||'overview'),defaultColumn:Math.max(0,Math.min(2,Number(o.em_column??i%3))),defaultOrder:Number(o.em_order??i)};}
+    _meta(i){const o=this._configs[i]?.view_layout||{};return{id:String(o.em_id||`card-${i}`),name:String(o.em_name||`Card ${i+1}`),fixed:!!o.em_fixed,required:!!o.em_required,defaultTab:String(o.em_default_tab||'overview'),defaultColumn:Math.max(0,Math.min(2,Number(o.em_column??i%3))),defaultOrder:Number(o.em_order??i)};}
     _conditionsMatch(conditions){if(!Array.isArray(conditions)||!this._hass?.states)return false;return conditions.every(rule=>{const state=this._hass.states[rule.entity]?.state;if(state===undefined)return false;const values=v=>(Array.isArray(v)?v:[v]).map(String);return(rule.state===undefined||values(rule.state).includes(state))&&(rule.state_not===undefined||!values(rule.state_not).includes(state));});}
     _eligible(i){const card=this._configs[i];return card?.type!=='conditional'||!Array.isArray(card.conditions)||this._conditionsMatch(card.conditions);}
     _placeableInactive(i){return ['energy-control-timer','demand-period-active-notification'].includes(this._meta(i).id);}
@@ -252,12 +252,14 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
     _state(i){const m=this._meta(i),s=this._layout[m.id]||{};const col=Number.isInteger(s.col)?s.col:m.defaultColumn;const order=Number.isInteger(s.order)?s.order:m.defaultOrder;const inverterDefault=this._activeProfile==='inverter'&&this._inverterCardIds().has(m.id);return{col:Math.max(0,Math.min(this._baseColumnCount()-1,col)),order,span:validColumns(s.span)?s.span:1, width:(Number.isInteger(s.width)&&s.width>=1&&s.width<=12?s.width:this._defaultWidth(i)),hidden:!m.required&&(typeof s.hidden==='boolean'?s.hidden:(inverterDefault?false:this._configs[i]?.view_layout?.em_hidden===true)),hidden_devices:!m.required&&Array.isArray(s.hidden_devices)?s.hidden_devices.filter(v=>['desktop','tablet','mobile'].includes(v)):[],locked:typeof s.locked==='boolean'?s.locked:this._configs[i]?.view_layout?.em_locked===true,lock_device:['desktop','tablet','mobile'].includes(s.lock_device)?s.lock_device:null};}
     _selectedIds(tab){
       const canonical=new Map(this._configs.map(c=>[c.view_layout?.em_id,c.view_layout?.em_duplicate_of||c.view_layout?.em_id]));
-      if(Array.isArray(tab?.selected))return new Set(tab.selected.map(id=>canonical.get(id)||id));
-      const ids=new Set();
+      const explicit=Array.isArray(tab?.selected);
+      const ids=new Set(explicit?tab.selected.map(id=>canonical.get(id)||id):[]);
       const inverterIds=this._inverterCardIds();
       for(let i=0;i<this._configs.length;i++){
         const meta=this._meta(i),v=this._configs[i]?.view_layout||{};
         if(v.em_fixed||v.em_companion_of||v.em_duplicate_of)continue;
+        if(meta.required){ids.add(meta.id);continue;}
+        if(explicit)continue;
         if(tab?.id==='primary'&&meta.defaultTab!=='inverter')ids.add(meta.id);
         else if(tab?.id==='inverter'&&(inverterIds.has(meta.id)||Object.prototype.hasOwnProperty.call(tab.cards||{},meta.id)))ids.add(meta.id);
         else if(tab?.id!=='primary'&&tab?.id!=='inverter')ids.add(meta.id);
@@ -507,7 +509,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
             else if(!hiddenDevices.includes(currentDevice))hiddenDevices.push(currentDevice);
             this._update(i,{hidden:false,hidden_devices:hiddenDevices},currentDevice);
           });
-          opt.append(input,el('span','em-option-name',m.name+(m.required?' (required on primary)':'')));
+          opt.append(input,el('span','em-option-name',m.name+(m.required?' (required)':'')));
           options.append(opt);entries.push({opt,name:m.name.toLocaleLowerCase()});
         }
         const filter=()=>{const q=this._pickerSearch.trim().toLocaleLowerCase();for(const entry of entries)entry.opt.hidden=!!q&&!entry.name.includes(q);};
@@ -992,9 +994,9 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         const name=params.name?.trim();if(!name||name.length>50)return;
         const id='tab-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
         const cards={};for(let i=0;i<this._configs.length;i++){
-          const m=this._meta(i);if(!m.fixed)cards[m.id]={col:m.defaultColumn,order:m.defaultOrder,width:this._defaultWidth(i),hidden:true,hidden_devices:[],locked:false,lock_device:null};
+          const m=this._meta(i);if(!m.fixed)cards[m.id]={col:m.defaultColumn,order:m.defaultOrder,width:this._defaultWidth(i),hidden:!m.required,hidden_devices:[],locked:false,lock_device:null};
         }
-        this._profiles.push({id,name,columns:DEFAULT_COLUMNS,device_columns:{...DEFAULT_DEVICE_COLUMNS},cards,selected:[]});this._activeProfile=id;this._layout=structuredClone(cards);
+        this._profiles.push({id,name,columns:DEFAULT_COLUMNS,device_columns:{...DEFAULT_DEVICE_COLUMNS},cards,selected:[...this._selectedIds({id,selected:[]})]});this._activeProfile=id;this._layout=structuredClone(cards);
       }else if(action==='duplicate'){
         if(this._profiles.length>=8)return;
         const name=params.name?.trim();if(!name||name.length>50)return;
