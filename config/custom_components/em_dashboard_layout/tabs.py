@@ -131,7 +131,8 @@ def validate_tabs(tabs: object, *, migration: bool = False) -> list[dict]:
             for card_id, position in positions.items():
                 if (not isinstance(card_id, str) or not 1 <= len(card_id) <= 120 or
                         not isinstance(position, dict) or not {"x", "w", "y"} <= set(position) or
-                        not set(position) <= {"x", "w", "y", "normal"} or
+                        not set(position) <= {"x", "w", "y", "normal", "h"} or
+                        ("h" in position and (type(position["h"]) is not int or not 40 <= position["h"] <= 10000)) or
                         ("normal" in position and position["normal"] is not True) or
                         any(type(position[k]) is not int for k in ("x", "w", "y")) or
                         not 0 <= position["x"] < 96 or not 1 <= position["w"] <= 96 or
