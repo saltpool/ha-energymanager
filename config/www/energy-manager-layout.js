@@ -64,6 +64,10 @@ energy-manager-layout .em-spanning .em-column{position:absolute;top:0;bottom:0;p
 energy-manager-layout .em-spanning .em-row,energy-manager-layout .em-spanning .em-drop-end{position:absolute;pointer-events:auto}
 energy-manager-layout .em-spanning .em-column-notices{display:flex;flex-direction:column}
 energy-manager-layout .em-spanning .em-column-notices>.em-row{position:static}
+energy-manager-layout .em-copy-dialog{max-width:min(440px,90vw);border:1px solid var(--divider-color,#777);border-radius:12px;padding:20px;background:var(--card-background-color,var(--primary-background-color));color:var(--primary-text-color)}
+energy-manager-layout .em-copy-dialog::backdrop{background:rgba(0,0,0,.35)}
+energy-manager-layout .em-copy-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+energy-manager-layout .em-alignment-guide{position:absolute;pointer-events:none;z-index:10;background:var(--primary-color,#03a9f4);opacity:.8}
 energy-manager-layout .em-resize-preview{position:absolute;box-sizing:border-box;z-index:8;border:2px dashed var(--primary-color,#03a9f4);background:rgba(3,169,244,.08);border-radius:7px;pointer-events:none;display:flex;align-items:flex-start;justify-content:center;color:var(--primary-text-color);font-size:12px;padding:6px}
 energy-manager-layout .em-tile.em-resizing{outline:1px dashed var(--primary-color,#03a9f4);outline-offset:2px}
 energy-manager-layout .em-tile.em-resizing .em-width-handle::after{opacity:1}
@@ -400,6 +404,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       if(this._editing){
         const add=button('＋ New tab',()=>{const name=prompt('Name for the new tab:');if(name?.trim())this._profileAction('create',{name:name.trim()});});
         add.disabled=this._profiles.length>=8;actions.append(add);
+        const duplicate=button('Duplicate tab',()=>{const current=this._activeTab();const name=prompt('Name for the duplicated tab:',(current.name+' copy').slice(0,50));if(name?.trim())this._profileAction('duplicate',{name:name.trim()});});duplicate.disabled=this._profiles.length>=8||this._busy||this._profileBusy;actions.append(duplicate);
         actions.append(button('✎ Rename tab',()=>{const current=this._profiles.find(p=>p.id===this._activeProfile);const name=prompt('Rename tab:',current?.name||'');if(name?.trim())this._profileAction('rename',{name:name.trim()});}));
         const remove=button('✕ Delete tab',()=>{if(confirm('Delete this tab?'))this._profileAction('delete',{});});
         remove.disabled=this._activeProfile==='primary';actions.append(remove);
@@ -427,6 +432,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
           columnSelect.disabled=this._profileBusy;columnLabel.append(columnSelect);columnSettings.append(columnLabel);
         }
         actions.append(columnSettings);
+        actions.append(button('Copy device layout',()=>this._copyDeviceDialog()));
         const history=this._history();
         const undo=button('↶ Undo',()=>this._travel('undo'));undo.classList.add('em-undo');undo.disabled=!history.undo.length||this._profileBusy;actions.append(undo);
         const redo=button('↷ Redo',()=>this._travel('redo'));redo.classList.add('em-redo');redo.disabled=!history.redo.length||this._profileBusy;actions.append(redo);
@@ -824,7 +830,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
           else{this._mountGridEntry(spec,columns,editing);byIndex.set(spec.index,spec);this._placementObserver?.observe(spec.node);next.push(spec);}
         }
         entries.splice(0,entries.length,...next);
-        if(allowTabChange){root.querySelector('.em-picker')?.remove();for(const marker of columns.querySelectorAll('.em-resize-preview'))marker.remove();}
+        if(allowTabChange){root.querySelector('.em-picker')?.remove();for(const marker of columns.querySelectorAll('.em-resize-preview,.em-alignment-guide'))marker.remove();}
         if(allowColumnChange||allowTabChange){const toolbar=root?.querySelector('.em-toolbar');if(toolbar)toolbar.replaceWith(this._buildToolbar());}
         visible=this._visibleEligibilitySignature();this._visibleEligibility=visible;
         legacy=!Object.values(this._fractional()).some(p=>p.normal===true)&&entries.some(r=>r.explicit);
@@ -836,6 +842,23 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       this._placementObserver=new ResizeObserver(schedule);this._placementObserver.observe(columns);
       for(const r of entries)this._placementObserver.observe(r.node);
     }
+    _clearAlignmentGuides(columns){
+      for(const guide of columns.querySelectorAll('.em-alignment-guide'))guide.remove();
+    }
+    _alignmentGuides(columns,i,x,w,y,height,pitch){
+      const gap=Math.min(9,pitch/2),left=x*pitch,right=(x+w)*pitch-gap,bottom=y+height;
+      const xs=new Set(),ys=new Set();
+      for(const r of this._placed||[]){
+        if(r.index===i||r.height<=0)continue;
+        const l=r.x*pitch,rr=(r.x+r.w)*pitch-gap,b=r.y+r.height;
+        for(const edge of [left,right])if([l,rr].some(v=>Math.abs(v-edge)<1))xs.add(edge);
+        for(const edge of [y,bottom])if([r.y,b].some(v=>Math.abs(v-edge)<1))ys.add(edge);
+      }
+      const specs=[...[...xs].map(v=>({left:v+'px',top:'0px',width:'1px',height:Math.max(columns.clientHeight,bottom)+'px'})),...[...ys].map(v=>({left:'0px',top:v+'px',width:columns.clientWidth+'px',height:'1px'}))];
+      const existing=[...columns.querySelectorAll('.em-alignment-guide')];
+      for(let j=0;j<specs.length;j++){const node=existing[j]||el('div','em-alignment-guide');Object.assign(node.style,specs[j]);if(!node.isConnected)columns.append(node);}
+      for(let j=specs.length;j<existing.length;j++)existing[j].remove();
+    }
     _snapDrop(i,x,w,y,height){
       const nearby=(this._placed||[]).filter(r=>r.index!==i&&r.height>0&&x<=r.x+r.w&&r.x<=x+w);
       const candidates=[0,...nearby.flatMap(r=>[r.y,r.y+r.height+9,r.y-height-9])].filter(v=>v>=0&&Math.abs(v-y)<=24).sort((a,b)=>Math.abs(a-y)-Math.abs(b-y));
@@ -844,7 +867,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
     }
     _wireGridDrop(columns){
       let marker=null;
-      const clear=()=>{marker?.remove();marker=null;};
+      const clear=()=>{marker?.remove();marker=null;this._clearAlignmentGuides(columns);};
       const locate=e=>{
         const r=this._placed?.find(r=>r.index===this._drag);
         if(!r)return null;
@@ -861,6 +884,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         e.dataTransfer.dropEffect='move';
         if(!marker){marker=el('div','em-resize-preview');columns.append(marker);}
         Object.assign(marker.style,{left:p.x*p.pitch+'px',top:p.y+'px',width:Math.max(1,p.w*p.pitch-Math.min(9,p.pitch/2))+'px',height:Math.max(1,p.height)+'px',padding:'0'});
+        this._alignmentGuides(columns,this._drag,p.x,p.w,p.y,p.height,p.pitch);
       });
       columns.addEventListener('dragleave',e=>{if(!columns.contains(e.relatedTarget))clear();});
       columns.addEventListener('drop',e=>{if(!this._editing||this._drag===null)return;e.preventDefault();const i=this._drag,p=locate(e);this._drag=null;this._dragOffset=null;clear();if(i!==null&&p)this._setFractional(i,p.x,p.w,p.y);});
@@ -883,6 +907,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
           Object.assign(overlay.style,{left:x*pitch+'px',top:y+'px',width:Math.max(1,w*pitch-Math.min(9,pitch/2))+'px',height:h+'px'});
           overlay.textContent=vertical?Math.round(h)+' px':w+' divisions';
           overlay.style.borderColor=this._blocked(i,x,w,y,h)?'var(--error-color,#ef5350)':'var(--primary-color,#03a9f4)';
+          this._alignmentGuides(columns,i,x,w,y,h,pitch);
         };
         const move=e=>{
           if(e.pointerId!==event.pointerId)return;
@@ -896,7 +921,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         const finish=(e,cancelled=false)=>{
           if(e.pointerId!==event.pointerId)return;
           window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',cancel,true);window.removeEventListener('blur',abort);this._activeResize=null;
-          overlay.remove();tile.classList.remove('em-resizing');
+          overlay.remove();this._clearAlignmentGuides(columns);tile.classList.remove('em-resizing');
           if(!cancelled&&tile.isConnected&&(x!==original.x||w!==original.w||Math.abs(y-original.y)>=1||Math.abs(h-original.height)>=1))this._setFractional(i,x,w,y,vertical?Math.round(h):undefined);
         };
         const up=e=>{move(e);finish(e);},cancel=e=>finish(e,true),abort=()=>finish(event,true);
@@ -954,6 +979,16 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
           const m=this._meta(i);if(!m.fixed)cards[m.id]={col:m.defaultColumn,order:m.defaultOrder,width:this._defaultWidth(i),hidden:true,hidden_devices:[],locked:false,lock_device:null};
         }
         this._profiles.push({id,name,columns:DEFAULT_COLUMNS,device_columns:{...DEFAULT_DEVICE_COLUMNS},cards,selected:[]});this._activeProfile=id;this._layout=structuredClone(cards);
+      }else if(action==='duplicate'){
+        if(this._profiles.length>=8)return;
+        const name=params.name?.trim();if(!name||name.length>50)return;
+        const id='tab-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
+        const copy=structuredClone(active);
+        copy.id=id;copy.name=name;copy.cards=structuredClone({...this._layout,...this._payload()});copy.selected=[...this._selectedIds(active)];
+        const device=this._viewDevice(),positions={...(copy.fractional_layouts?.[device]||{})};
+        for(const r of this._placed||[]){if(r.fixed)continue;const key=this._meta(r.index).id,p=positions[key];positions[key]={x:r.x,w:r.w,y:Math.round(r.y),normal:true,...(Number.isInteger(p?.h)?{h:p.h}:{})};}
+        copy.fractional_layouts={...copy.fractional_layouts,[device]:positions};
+        this._profiles.splice(this._profiles.indexOf(active)+1,0,copy);this._activeProfile=id;this._layout=structuredClone(copy.cards);
       }else if(action==='rename'){
         const name=params.name?.trim();if(!name||name.length>50)return;active.name=name;
       }else if(action==='delete'){
@@ -968,6 +1003,52 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       this._render();
       try{await this._save();}
       catch(e){this._profiles=previous;this._activeProfile=oldId;this._layout=structuredClone(previous.find(t=>t.id===oldId)?.cards||{});this._error='Tab change failed: '+(e.message||e);this._render();}
+    }
+    _copyDeviceDialog(){
+      if(!this._editing||this._busy||this._profileBusy||this._finishing||this._activeResize)return;
+      const source=this._viewDevice(),profile=this._activeProfile,root=this;
+      const dialog=el('dialog','em-copy-dialog'),heading=el('h3','','Copy device layout');
+      dialog.append(heading,el('p','',`Copy the current ${source} layout on this tab to another device. The destination column count is retained; card widths and horizontal positions are scaled to fit. Locked cards are not changed.`));
+      const label=el('label','','Destination: '),select=el('select','em-profile-select');
+      for(const d of DEVICES.filter(v=>v!==source)){const option=el('option','',d.charAt(0).toUpperCase()+d.slice(1));option.value=d;select.append(option);}
+      label.append(select);dialog.append(label);
+      dialog.append(el('p','','This replaces the destination arrangement, visibility and customised heights. You can undo the copy.'));
+      const actions=el('div','em-copy-actions');
+      actions.append(button('Cancel',()=>dialog.close()),button('Copy layout',()=>{const destination=select.value;dialog.close();if(root._activeProfile===profile&&root._viewDevice()===source)root._copyDeviceLayout(destination);}));
+      dialog.append(actions);dialog.addEventListener('close',()=>dialog.remove(),{once:true});this.append(dialog);dialog.showModal();
+    }
+    _copyDeviceLayout(destination){
+      const source=this._viewDevice(),tab=this._activeTab();
+      if(!tab||!this._editing||this._busy||this._profileBusy||this._finishing||!DEVICES.includes(destination)||destination===source)return false;
+      const before=this._snapshot(),sourceDivisions=this._columnCount(source)*12,targetDivisions=this._columnCount(destination)*12;
+      const sourcePositions=structuredClone(tab.fractional_layouts?.[source]||{}),targetPositions=structuredClone(tab.fractional_layouts?.[destination]||{});
+      for(const r of this._placed||[]){if(r.fixed)continue;const id=this._meta(r.index).id,p=sourcePositions[id];sourcePositions[id]={x:r.x,w:r.w,y:Math.round(r.y),normal:true,...(Number.isInteger(p?.h)?{h:p.h}:{})};}
+      const selected=this._selectedIds(tab);
+      const legacy=structuredClone(tab.device_layouts?.[destination]||{});
+      const pins=structuredClone(tab.locked_positions?.[destination]||{});
+      for(let i=0;i<this._configs.length;i++){
+        const m=this._meta(i),st=this._state(i);
+        if(m.fixed||!selected.has(m.id)||st.locked)continue;
+        const p=sourcePositions[m.id];
+        delete targetPositions[m.id];delete legacy[m.id];delete pins[m.id];
+        if(p?.normal===true){
+          const x=Math.max(0,Math.min(targetDivisions-1,Math.round(p.x*targetDivisions/sourceDivisions)));
+          const right=Math.max(x+1,Math.min(targetDivisions,Math.round((p.x+p.w)*targetDivisions/sourceDivisions)));
+          targetPositions[m.id]={x,w:right-x,y:p.y,normal:true,...(Number.isInteger(p.h)?{h:p.h}:{})};
+        }
+        if(!m.required){
+          const hidden=st.hidden||st.hidden_devices.includes(source);
+          const hiddenDevices=st.hidden?DEVICES.filter(d=>d!==destination):st.hidden_devices.filter(d=>d!==destination);
+          if(hidden)hiddenDevices.push(destination);
+          this._layout[m.id]={...st,hidden:false,hidden_devices:[...new Set(hiddenDevices)]};
+        }
+      }
+      tab.fractional_layouts={...tab.fractional_layouts,[destination]:targetPositions};
+      tab.locked_positions={...tab.locked_positions,[destination]:pins};
+      if(destination!=='desktop')tab.device_layouts={...tab.device_layouts,[destination]:legacy};
+      this._error='';
+      if(!this._record(before))return false;
+      this._syncHistoryButtons();this._save();return true;
     }
     _exportLayout(){
       if(this._busy||this._profileBusy){this._error='Finish saving the layout before exporting.';this._render();return;}
@@ -987,7 +1068,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         if(file.size>300000)throw new Error('File is too large (300 KB maximum).');
         const data=JSON.parse(await file.text());
         if(!data||Array.isArray(data)||typeof data!=='object'||data.format!=='energy-manager-layout-profile'||![1,2,3,4,5].includes(data.version)||!data.cards||Array.isArray(data.cards)||typeof data.cards!=='object')
-          throw new Error('Not a supported Energy Manager layout export (format version 1, 2, 3 or 4).');
+          throw new Error('Not a supported Energy Manager layout export (format version 1, 2, 3, 4 or 5).');
         const columns=data.columns===undefined?DEFAULT_COLUMNS:data.columns;
         if(!validColumns(columns))throw new Error('Invalid column count (must be 1–8).');
         if(data.device_columns!==undefined&&!validDeviceColumns(data.device_columns))throw new Error('Invalid tablet/mobile column count (must be 1–8).');
