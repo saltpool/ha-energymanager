@@ -563,14 +563,23 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
           record={chart,natural,original:chart.w?.config?.chart?.height??'auto',last:null};info.charts.set(card,record);
         }
         const height=Math.max(40,Math.round(record.natural+Math.max(0,target-info.natural)/Math.max(1,charts.length)));
-        if(record.last===height)continue;
-        record.last=height;
-        try{Promise.resolve(chart.updateOptions({chart:{height}},false,false,false)).catch(()=>{record.last=null;});}catch(e){record.last=null;}
+        this._queueChartHeight(record,height);
       }
+    }
+    _queueChartHeight(record,height){
+      if(record.target===height)return;
+      record.target=height;
+      if(record.pending)return;
+      const apply=()=>{
+        const target=record.target;record.pending=true;
+        let result;try{result=record.chart.updateOptions({chart:{height:target}},false,false,false);}catch(e){record.pending=false;record.target=undefined;return;}
+        Promise.resolve(result).then(()=>{record.pending=false;if(record.target!==target)apply();},()=>{record.pending=false;record.target=undefined;});
+      };
+      apply();
     }
     _restoreHeightCharts(info){
       for(const record of info.charts?.values()||[]){
-        try{Promise.resolve(record.chart.updateOptions({chart:{height:record.original}},false,false,false)).catch(()=>{});}catch(e){}
+        this._queueChartHeight(record,record.original);
       }
       info.charts?.clear();
     }
@@ -587,13 +596,15 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
     _applyCardHeight(r){
       const body=r.node.querySelector('.em-card');if(!body)return;
       const hosts=[...body.children],custom=Number.isInteger(r.h);
+      if(!this._heightSurfaceCache)this._heightSurfaceCache=new WeakMap();
       if(!r.heightSurfaces)r.heightSurfaces=new Map();
       const surfaces=r.heightSurfaces;
+      for(const host of hosts){const info=this._heightSurfaceCache.get(host);if(info&&!surfaces.has(host))surfaces.set(host,info);}
       for(const [host,info] of surfaces){
         if(!custom||!hosts.includes(host)||!info.surface.isConnected){
           this._restoreHeightCharts(info);
           for(const [key,value,priority] of info.original){if(value)info.surface.style.setProperty(key,value,priority);else info.surface.style.removeProperty(key);}
-          surfaces.delete(host);
+          surfaces.delete(host);this._heightSurfaceCache.delete(host);
         }
       }
       if(!custom)return;
@@ -601,9 +612,9 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         let info=surfaces.get(host);
         if(!info){
           const surface=this._heightSurface(host);if(!surface)return null;
-          const keys=['min-height','box-sizing','display','flex-direction','justify-content'];
+          const keys=['height','min-height','box-sizing','display','flex-direction','justify-content'];
           info={host,surface,original:keys.map(key=>[key,surface.style.getPropertyValue(key),surface.style.getPropertyPriority(key)]),natural:Math.ceil(surface.getBoundingClientRect().height)};
-          surfaces.set(host,info);
+          surfaces.set(host,info);this._heightSurfaceCache.set(host,info);
         }
         return info;
       }).filter(Boolean);
@@ -613,6 +624,8 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         const height=Math.max(info.natural,Math.round(info.natural+extra/active.length)),target=height+'px';
         const style=info.surface.style;
         for(const [key,value] of [['min-height',target],['box-sizing','border-box']])if(style.getPropertyValue(key)!==value)style.setProperty(key,value);
+        const hasCharts=this._heightCharts(info.host).length>0;
+        if(hasCharts&&style.getPropertyValue('height')!==target)style.setProperty('height',target);
         this._resizeHeightCharts(info,height);
         const type=info.surface.getRootNode()?.host?.localName;
         if(type==='hui-entities-card'||type==='hui-button-card'){
@@ -721,7 +734,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         for(const r of entries){setStyle(r.node,'left',r.x*pitch+'px');setStyle(r.node,'width',Math.max(1,r.w*pitch-horizontalGap)+'px');}
         const header=30;
         for(const r of entries){if(r.fixed)continue;const custom=Number.isInteger(r.h);r.node.classList.toggle('em-height-custom',custom);if(custom){const value=r.h+'px';if(r.node.style.getPropertyValue('--em-card-height')!==value)r.node.style.setProperty('--em-card-height',value);}else r.node.style.removeProperty('--em-card-height');this._applyCardHeight(r);}
-        const measured=entries.map(r=>{const height=r.node.getBoundingClientRect().height;const body=r.fixed?null:r.node.querySelector('.em-card');const naturalHeight=body&&Number.isInteger(r.h)&&r.heightSurfaces?.size?Math.max(40,[...r.heightSurfaces.values()].reduce((sum,info)=>sum+info.natural,0)):height;return {...r,naturalHeight,height:height+(legacy&&!r.fixed?header:0)};});
+        const measured=entries.map(r=>{const measuredHeight=r.node.getBoundingClientRect().height;const body=r.fixed?null:r.node.querySelector('.em-card');const naturalHeight=body&&Number.isInteger(r.h)&&r.heightSurfaces?.size?Math.max(40,[...r.heightSurfaces.values()].reduce((sum,info)=>sum+info.natural,0)):measuredHeight;const chartSized=Number.isInteger(r.h)&&[...(r.heightSurfaces?.values()||[])].some(info=>info.charts?.size);const height=chartSized?Math.max(r.h,naturalHeight):measuredHeight;return {...r,naturalHeight,height:height+(legacy&&!r.fixed?header:0)};});
         if(!force&&total===lastWidth&&measured.every(r=>Math.abs((lastHeights.get(r.index)??-100)-r.height)<.25))return true;
         force=false;lastWidth=total;lastHeights=new Map(measured.map(r=>[r.index,r.height]));
         const packed=this._packDivisions(measured,this._divisions(),gap,preserve,priority);
