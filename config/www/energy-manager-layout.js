@@ -1008,19 +1008,26 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       if(!this._editing||this._busy||this._profileBusy||this._finishing||this._activeResize)return;
       const source=this._viewDevice(),profile=this._activeProfile,root=this;
       const dialog=el('dialog','em-copy-dialog'),heading=el('h3','','Copy device layout');
-      dialog.append(heading,el('p','',`Copy the current ${source} layout on this tab to another device. The destination column count is retained; card widths and horizontal positions are scaled to fit. Locked cards are not changed.`));
+      dialog.append(heading,el('p','',`Copy the current ${source} layout to another device layout on this tab.`));
       const label=el('label','','Destination: '),select=el('select','em-profile-select');
       for(const d of DEVICES.filter(v=>v!==source)){const option=el('option','',d.charAt(0).toUpperCase()+d.slice(1));option.value=d;select.append(option);}
       label.append(select);dialog.append(label);
-      dialog.append(el('p','','This replaces the destination arrangement, visibility and customised heights. You can undo the copy.'));
+      const columnLabel=el('label'),copyColumns=el('input');copyColumns.type='checkbox';copyColumns.checked=true;columnLabel.append(copyColumns,document.createTextNode(' Copy column count (preserve card widths and alignment)'));dialog.append(columnLabel);
+      dialog.append(el('p','','Replaces the destination layout, including card visibility and custom heights. Locked cards are retained. If column counts differ, card widths and positions are rounded to fit. Undo is available.'));
       const actions=el('div','em-copy-actions');
-      actions.append(button('Cancel',()=>dialog.close()),button('Copy layout',()=>{const destination=select.value;dialog.close();if(root._activeProfile===profile&&root._viewDevice()===source)root._copyDeviceLayout(destination);}));
+      actions.append(button('Cancel',()=>dialog.close()),button('Copy layout',()=>{const destination=select.value;dialog.close();if(root._activeProfile===profile&&root._viewDevice()===source)root._copyDeviceLayout(destination,copyColumns.checked);}));
       dialog.append(actions);dialog.addEventListener('close',()=>dialog.remove(),{once:true});this.append(dialog);dialog.showModal();
     }
-    _copyDeviceLayout(destination){
+    _copyDeviceLayout(destination,copyColumns=true){
       const source=this._viewDevice(),tab=this._activeTab();
       if(!tab||!this._editing||this._busy||this._profileBusy||this._finishing||!DEVICES.includes(destination)||destination===source)return false;
-      const before=this._snapshot(),sourceDivisions=this._columnCount(source)*12,targetDivisions=this._columnCount(destination)*12;
+      const before=this._snapshot(),sourceCount=this._columnCount(source),destinationCount=this._columnCount(destination),sourceDivisions=sourceCount*12,targetDivisions=(copyColumns?sourceCount:destinationCount)*12;
+      if(copyColumns&&sourceCount!==destinationCount){
+        const selected=this._selectedIds(tab);
+        if(this._configs.some((_,i)=>{const m=this._meta(i);return !m.fixed&&selected.has(m.id)&&this._state(i).locked;})){this._error='Unlock cards before copying a different column count, or untick Copy column count.';this._saveStatus();return false;}
+        if(destination==='desktop'&&sourceCount<destinationCount){const cards={...structuredClone(this._layout),...this._payload()};for(const card of Object.values(cards))if(Number.isInteger(card.col))card.col=Math.min(card.col,sourceCount-1);this._layout=cards;}
+        this._setColumnCount(sourceCount,destination);
+      }
       const sourcePositions=structuredClone(tab.fractional_layouts?.[source]||{}),targetPositions=structuredClone(tab.fractional_layouts?.[destination]||{});
       for(const r of this._placed||[]){if(r.fixed)continue;const id=this._meta(r.index).id,p=sourcePositions[id];sourcePositions[id]={x:r.x,w:r.w,y:Math.round(r.y),normal:true,...(Number.isInteger(p?.h)?{h:p.h}:{})};}
       const selected=this._selectedIds(tab);
@@ -1048,6 +1055,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       if(destination!=='desktop')tab.device_layouts={...tab.device_layouts,[destination]:legacy};
       this._error='';
       if(!this._record(before))return false;
+      const toolbar=this.querySelector('.em-toolbar');if(toolbar)toolbar.replaceWith(this._buildToolbar());
       this._syncHistoryButtons();this._save();return true;
     }
     _exportLayout(){
