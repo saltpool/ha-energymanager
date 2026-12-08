@@ -387,7 +387,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       for(const index of this._elements.keys())if(!wanted.has(index))this._releaseCard(index);
       const scroll=this._scrollSnapshot();
       this.replaceChildren();const style=el('style');style.textContent=CSS;this.append(style);const root=el('div',this._editing?'em-editing':'');this.append(root);
-      const toolbar=el('div','em-toolbar');root.append(toolbar);if(this._error)toolbar.append(el('span','em-status',this._error));
+      const toolbar=el('div','em-toolbar');root.append(toolbar);const saveStatus=el('span','em-status',this._error||(this._busy?'Saving layout…':this._dirty?'Unsaved layout':this._savedOnce?'Layout saved':''));saveStatus.setAttribute('role','status');toolbar.append(saveStatus);
       const tabs=el('div','em-tabs');tabs.setAttribute('role','tablist');
       for(const tab of this._profiles){
         const item=button(tab.name,()=>this._switchTab(tab.id));
@@ -412,7 +412,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         const importBtn=button('↑ Import layout',()=>fileInput.click());
         importBtn.disabled=this._busy||this._profileBusy;actions.append(importBtn);
       }
-      const customise=button(this._editing?'✓ Finish customising':'✥ Customise',()=>{if(this._editing){for(const r of this._placed||[])if(!r.fixed&&r.index!==undefined)this._storeFractional(r.index,r.x,r.w,r.y);this._preserveOnRender=true;this._editing=false;this._render();this._save();}else{this._editing=true;this._render();}});actions.append(customise);
+      const customise=button(this._editing?'✓ Finish customising':'✥ Customise',async()=>{if(this._finishing)return;if(this._editing){this._finishing=true;customise.disabled=true;for(const r of this._placed||[])if(!r.fixed&&r.index!==undefined)this._storeFractional(r.index,r.x,r.w,r.y);try{await this._save();this._preserveOnRender=true;this._editing=false;}catch(e){this._editing=true;}finally{this._finishing=false;this._render();}}else{this._editing=true;this._render();}});actions.append(customise);
       actions.append(button('☷ Show / hide',()=>{this._picker=!this._picker;this._render();}));
       if(this._editing){
         const columnSettings=el('div','em-column-settings');columnSettings.append(el('span','','Columns:'));
@@ -671,7 +671,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       try{
         if(!this._hass.callWS)throw new Error('Home Assistant connection unavailable');
         const response=await this._hass.callWS({type:'em_dashboard_tabs/get'});
-        if(generation!==this._generation||!this.isConnected||this._dirty)return;
+        if(generation!==this._generation||!this.isConnected||this._dirty||this._busy)return;
         this._rev=response.revision||0;
         const tabs=this._normaliseTabs(Array.isArray(response.tabs)?response.tabs:[]);
         this._profiles=tabs.length?tabs:[{id:'primary',name:'Overview',cards:{}}];
@@ -684,7 +684,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       }finally{if(generation===this._generation)this._fetching=false;}
     }
     async _profileAction(action,params){
-      if(this._busy||this._profileBusy)return;
+      if(this._busy||this._profileBusy||this._finishing)return;
       const previous=structuredClone(this._profiles);
       const oldId=this._activeProfile;
       const active=this._profiles.find(t=>t.id===this._activeProfile);
@@ -785,7 +785,42 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       }
       return result;
     }
-    async _save(){this._dirty=true;if(this._busy)return;this._busy=true;let failure=null;while(this._dirty){this._dirty=false;try{const current=this._profiles.find(t=>t.id===this._activeProfile);if(current){current.columns=this._baseColumnCount();current.device_columns=this._deviceColumns();current.cards={...this._layout,...this._payload()};}const result=await this._hass.callWS({type:'em_dashboard_tabs/save',tabs:this._profiles,revision:this._rev});this._rev=result.revision;this._error='';}catch(e){failure=e;this._error='Save failed: '+(e.message||e);break;}}this._busy=false;const status=this.querySelector('.em-status');if(status)status.textContent=this._error||'';else if(this._error)this._render();if(failure)throw failure;}
+    _saveStatus(){
+      const status=this.querySelector('.em-status');
+      if(status)status.textContent=this._error||(this._busy?'Saving layout…':this._dirty?'Unsaved layout':this._savedOnce?'Layout saved':'');
+      for(const item of this.querySelectorAll('.em-tabs [role="tab"]'))item.disabled=this._busy||this._profileBusy;
+    }
+    _save(){
+      this._dirty=true;
+      if(this._savePromise)return this._savePromise;
+      this._busy=true;this._error='';this._saveStatus();
+      this._savePromise=Promise.resolve().then(async()=>{
+        while(this._dirty){
+          this._dirty=false;
+          const current=this._activeTab();
+          if(current){current.columns=this._baseColumnCount();current.device_columns=this._deviceColumns();current.cards={...this._layout,...this._payload()};}
+          const tabs=JSON.parse(JSON.stringify(this._profiles)),revision=this._rev;
+          const result=await this._hass.callWS({type:'em_dashboard_tabs/save',tabs,revision});
+          if(!Number.isInteger(result?.revision)||result.revision!==revision+1)throw new Error('Invalid save acknowledgement');
+          this._rev=result.revision;
+          const saved=await this._hass.callWS({type:'em_dashboard_tabs/get'});
+          if(saved?.revision!==this._rev||!Array.isArray(saved.tabs))throw new Error('Saved layout could not be verified');
+          for(const tab of tabs){
+            const actual=saved.tabs.find(t=>t.id===tab.id);
+            if(!actual)throw new Error('Saved tab is missing: '+tab.name);
+            for(const [device,positions] of Object.entries(tab.fractional_layouts||{})){
+              for(const [id,p] of Object.entries(positions)){
+                const q=actual.fractional_layouts?.[device]?.[id];
+                if(!q||q.x!==p.x||q.w!==p.w||q.y!==p.y||q.normal!==p.normal)throw new Error('Saved card position missing or changed: '+id+' ('+device+'). Check that tabs.py is current and Home Assistant has been restarted.');
+              }
+            }
+          }
+          this._savedOnce=true;this._error='';
+        }
+      }).catch(e=>{this._dirty=true;this._error='Save failed: '+(e.message||e);throw e;}).finally(()=>{this._busy=false;this._savePromise=null;this._saveStatus();});
+      this._savePromise.catch(()=>{});
+      return this._savePromise;
+    }
   }
   customElements.define(TAG,Layout);
 })();
