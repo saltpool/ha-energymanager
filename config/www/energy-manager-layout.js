@@ -506,12 +506,13 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
               handle.title='Drag to resize in divisions';handle.setAttribute('role','separator');handle.setAttribute('aria-label','Resize '+m.name+' from '+side);
               tile.append(handle);this._wireResize(handle,tile,idx,side,columns);
             }
-            grip.addEventListener('dragstart',event=>{this._drag=idx;tile.classList.add('em-dragging');event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',m.id);});
-            grip.addEventListener('dragend',()=>{tile.classList.remove('em-dragging');this._drag=null;});
+            grip.addEventListener('dragstart',event=>{this._drag=idx;const rect=tile.getBoundingClientRect();this._dragOffset={x:event.clientX-rect.left,y:event.clientY-rect.top};tile.classList.add('em-dragging');event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',m.id);});
+            grip.addEventListener('dragend',()=>{tile.classList.remove('em-dragging');this._drag=null;this._dragOffset=null;});
           }
           entry.node=tile;columns.append(tile);entries.push(entry);
         }
       }
+      this._placed=[];
       this._placeDivisions(columns,entries,canArrange);
       if(this._placementPriority!==undefined){for(const r of this._placed||[])if(r.index!==undefined&&!r.fixed)this._storeFractional(r.index,r.x,r.w,r.y);this._placementPriority=undefined;}
       if(canArrange)this._wireGridDrop(columns);
@@ -519,7 +520,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       this._restoreScroll(scroll);
       this._scrollFrame=requestAnimationFrame(()=>{this._scrollFrame=null;if(this.isConnected)this._restoreScroll(scroll);});
     }
-    _packDivisions(entries,count,gap=9,preserve=false){
+    _packDivisions(entries,count,gap=9,preserve=false,priority=this._placementPriority){
       const result=[];
       const overlap=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w;
       const find=(r,min=0)=>{
@@ -533,8 +534,10 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       const reserve=(r,y)=>result.push({...r,y});
       for(const r of entries.filter(r=>r.fixed))reserve(r,find(r));
       for(const r of entries.filter(r=>!r.fixed&&r.locked&&r.explicit).sort((a,b)=>a.y-b.y))reserve(r,find(r,r.y));
-      const remaining=entries.filter(r=>!r.fixed&&!(r.locked&&r.explicit));
-      const ordered=remaining.map((r,i)=>({...r,sequence:i})).sort((a,b)=>(a.explicit?a.y:0)-(b.explicit?b.y:0)||Number(b.index===this._placementPriority)-Number(a.index===this._placementPriority)||a.sequence-b.sequence);
+      const selected=priority===undefined?null:entries.find(r=>r.index===priority&&!r.fixed&&!r.locked);
+      if(selected)reserve(selected,find(selected,selected.y));
+      const remaining=entries.filter(r=>!r.fixed&&!(r.locked&&r.explicit)&&r!==selected);
+      const ordered=remaining.map((r,i)=>({...r,sequence:i})).sort((a,b)=>(a.explicit?a.y:0)-(b.explicit?b.y:0)||a.sequence-b.sequence);
       const floors=Array(count).fill(0),groups=new Map();
       for(const r of ordered){
         const floor=Math.max(...floors.slice(r.x,r.x+r.w));
@@ -548,21 +551,28 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       return result;
     }
     _placeDivisions(columns,entries,editing){
-      const gap=9,preserve=!!this._preserveOnRender;this._preserveOnRender=false;
+      const gap=9,priority=this._placementPriority;let preserve=!!this._preserveOnRender||priority===undefined;this._preserveOnRender=false;
       const place=()=>{
         if(!columns.isConnected||columns.clientWidth<=0)return;
         const pitch=(columns.clientWidth+gap)/this._divisions(),horizontalGap=Math.min(gap,pitch/2);
         for(const r of entries){r.node.style.left=r.x*pitch+'px';r.node.style.width=Math.max(1,r.w*pitch-horizontalGap)+'px';}
         const measured=entries.map(r=>({...r,height:r.node.getBoundingClientRect().height}));
-        const packed=this._packDivisions(measured,this._divisions(),gap,preserve);
+        const packed=this._packDivisions(measured,this._divisions(),gap,preserve,priority);
         for(const r of packed)r.node.style.top=r.y+'px';
         this._placed=packed;
+        if(priority!==undefined){for(const r of packed){const original=entries.find(e=>e.index===r.index);if(original&&!r.fixed){original.y=r.y;original.explicit=true;}}preserve=true;}
         for(const r of packed)if(r.locked&&!r.explicit){r.explicit=true;const original=entries.find(e=>e.index===r.index);if(original){original.explicit=true;original.y=r.y;}this._storeFractional(r.index,r.x,r.w,r.y);}
         columns.style.height=Math.max(editing?80:0,...packed.map(r=>r.y+r.height))+(editing?48:0)+'px';
       };
       const schedule=()=>{if(this._placementFrame!=null)return;this._placementFrame=requestAnimationFrame(()=>{this._placementFrame=null;place();});};
       place();this._placementObserver=new ResizeObserver(schedule);this._placementObserver.observe(columns);
       for(const r of entries)this._placementObserver.observe(r.node);
+    }
+    _snapDrop(i,x,w,y,height){
+      const nearby=(this._placed||[]).filter(r=>r.index!==i&&r.height>0&&x<=r.x+r.w&&r.x<=x+w);
+      const candidates=[0,...nearby.flatMap(r=>[r.y,r.y+r.height+9,r.y-height-9])].filter(v=>v>=0&&Math.abs(v-y)<=24).sort((a,b)=>Math.abs(a-y)-Math.abs(b-y));
+      const aligned=candidates.find(v=>!this._blocked(i,x,w,v,height));
+      return Math.max(0,Math.round(aligned??y));
     }
     _wireGridDrop(columns){
       let marker=null;
@@ -571,8 +581,9 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         const r=this._placed?.find(r=>r.index===this._drag);
         if(!r)return null;
         const b=columns.getBoundingClientRect(),pitch=(b.width+9)/this._divisions();
-        const x=Math.max(0,Math.min(this._divisions()-r.w,Math.floor((e.clientX-b.left)/pitch)));
-        const y=Math.max(0,Math.round(e.clientY-b.top));
+        const offset=this._dragOffset||{x:0,y:0};
+        const x=Math.max(0,Math.min(this._divisions()-r.w,Math.round((e.clientX-b.left-offset.x)/pitch)));
+        const y=this._snapDrop(r.index,x,r.w,Math.max(0,e.clientY-b.top-offset.y),r.height);
         return {x,w:r.w,y,height:r.height,pitch};
       };
       columns.addEventListener('dragover',e=>{
@@ -581,10 +592,10 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
         if(!p||this._blocked(this._drag,p.x,p.w,p.y,p.height)){e.dataTransfer.dropEffect='none';clear();return;}
         e.dataTransfer.dropEffect='move';
         if(!marker){marker=el('div','em-resize-preview');columns.append(marker);}
-        Object.assign(marker.style,{left:p.x*p.pitch+'px',top:p.y+'px',width:Math.max(1,p.w*p.pitch-Math.min(9,p.pitch/2))+'px',height:'6px',padding:'0'});
+        Object.assign(marker.style,{left:p.x*p.pitch+'px',top:p.y+'px',width:Math.max(1,p.w*p.pitch-Math.min(9,p.pitch/2))+'px',height:Math.max(1,p.height)+'px',padding:'0'});
       });
       columns.addEventListener('dragleave',e=>{if(!columns.contains(e.relatedTarget))clear();});
-      columns.addEventListener('drop',e=>{e.preventDefault();const i=this._drag,p=locate(e);this._drag=null;clear();if(i!==null&&p)this._setFractional(i,p.x,p.w,p.y);});
+      columns.addEventListener('drop',e=>{e.preventDefault();const i=this._drag,p=locate(e);this._drag=null;this._dragOffset=null;clear();if(i!==null&&p)this._setFractional(i,p.x,p.w,p.y);});
       columns.addEventListener('dragend',clear);
     }
     _wireResize(handle,tile,i,side,columns){
