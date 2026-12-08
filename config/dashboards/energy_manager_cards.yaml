@@ -20,6 +20,9 @@
         }
   view_layout:
     em_id: warning
+    em_resize:
+      vertical: false
+      mode: stretch
     em_width: 12
     em_column: 0
     em_name: Emergency Override Warning
@@ -58,6 +61,9 @@
         service: rest_command.em_motd_mark_read
   view_layout:
     em_id: motd-version
+    em_resize:
+      vertical: false
+      mode: stretch
     em_name: MOTD Version
     em_column: 0
     em_width: 12
@@ -96,6 +102,9 @@
         service: rest_command.em_general_mark_read
   view_layout:
     em_id: motd-general
+    em_resize:
+      vertical: false
+      mode: stretch
     em_width: 12
     em_column: 0
     em_name: MOTD General
@@ -115,6 +124,9 @@
     unit: $/kWh
   view_layout:
     em_id: buy-price
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 6
     em_name: Buy Price
     em_column: 0
@@ -133,6 +145,9 @@
     unit: $/kWh
   view_layout:
     em_id: sell-price
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 6
     em_name: Sell Price
     em_column: 0
@@ -190,6 +205,9 @@
         }
   view_layout:
     em_id: pea-watch
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 12
     em_name: Flow Power PEA Watch
     em_column: 0
@@ -208,6 +226,9 @@
     unit: $/kWh
   view_layout:
     em_id: AEMO-price
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 12
     em_name: AEMO Price
     em_column: 0
@@ -219,6 +240,9 @@
   height: 35
   view_layout:
     em_id: battery-bar-card
+    em_resize:
+      vertical: true
+      mode: responsive
     em_width: 12
     em_name: Battery Level Bar
     em_column: 0
@@ -227,6 +251,9 @@
   battery_capacity_entity: input_number.battery_capacity
   view_layout:
     em_id: em-battery-outlook
+    em_resize:
+      vertical: true
+      mode: responsive
     em_name: Battery Outlook
     em_width: 12
     em_column: 0
@@ -364,6 +391,9 @@
     {% endif %}
   view_layout:
     em_id: decision
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 12
     em_name: Energy Manager Decision
     em_column: 0
@@ -384,6 +414,9 @@
       Decision: {{ states('input_text.ev_arbitration_reason') }}
   view_layout:
     em_id: ev_decision
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 12
     em_name: EV Charging Decision
     em_column: 0
@@ -403,6 +436,9 @@
     rows: 3
   view_layout:
     em_id: energy-control
+    em_resize:
+      vertical: true
+      mode: center
     em_width: 4
     em_name: Energy Control Switch
     em_column: 0
@@ -425,6 +461,9 @@
     icon: mdi:currency-usd
   view_layout:
     em_id: high-sell-price-mode
+    em_resize:
+      vertical: true
+      mode: center
     em_width: 4
     em_name: High Sell Price Mode
     em_column: 0
@@ -446,6 +485,9 @@
     icon: mdi:autorenew
   view_layout:
     em_id: sell-buy-mode
+    em_resize:
+      vertical: true
+      mode: center
     em_width: 4
     em_name: Sell/Buy Mode
     em_column: 0
@@ -456,6 +498,9 @@
     name: Auto re-enable Energy Control
   view_layout:
     em_id: input-boolean-energy-control-auto-reenable
+    em_resize:
+      vertical: true
+      mode: center
     em_width: 8
     em_name: Auto-reenable EM toggle
     em_column: 0
@@ -475,6 +520,9 @@
       name: Energy Control Disable Timer Status
   view_layout:
     em_id: energy-control-timer
+    em_resize:
+      vertical: true
+      mode: center
     em_width: 12
     em_name: Auto-reenable Timer
     em_column: 0
@@ -504,6 +552,9 @@
         }
   view_layout:
     em_id: warning-2
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 12
     em_name: Node-RED warning
     em_column: 0
@@ -591,6 +642,9 @@
     {% endif %}
   view_layout:
     em_id: future-decisions
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 12
     em_name: Future Decisions
     em_column: 0
@@ -616,6 +670,9 @@
         }
   view_layout:
     em_id: net
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 4
     em_name: Net Cost
     em_column: 1
@@ -631,6 +688,9 @@
       ## {{ states('sensor.import_formatted') }}
   view_layout:
     em_id: buy
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 4
     em_name: Today Buy
     em_column: 1
@@ -646,6 +706,9 @@
       ## {{ states('sensor.export_formatted') }}
   view_layout:
     em_id: sell
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 4
     em_name: Today Sell
     em_column: 1
@@ -683,6 +746,9 @@
       }
   view_layout:
     em_id: generation
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 6
     em_name: PV Generation
     em_column: 1
@@ -720,6 +786,9 @@
       }
   view_layout:
     em_id: generation_remaining
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 6
     em_name: PV Generation Remaining
     em_column: 1
@@ -732,6 +801,9 @@
   - input_select.inverter_charge_discharge_mode
   view_layout:
     em_id: ems-control
+    em_resize:
+      vertical: true
+      mode: center
     em_width: 12
     em_name: EMS Control
     em_column: 1
@@ -770,6 +842,9 @@
       }
   view_layout:
     em_id: total-consumed
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 6
     em_name: Total Consumed
     em_column: 1
@@ -803,6 +878,9 @@
       }
   view_layout:
     em_id: grid-import
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 6
     em_name: Grid Import
     em_column: 1
@@ -836,6 +914,9 @@
       }
   view_layout:
     em_id: grid-export
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 6
     em_name: Grid Export
     em_column: 1
@@ -866,6 +947,9 @@
       }
   view_layout:
     em_id: battery-charge
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 6
     em_name: Battery Charge
     em_column: 1
@@ -896,6 +980,9 @@
       }
   view_layout:
     em_id: total-charge
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 6
     em_name: Daily Charge
     em_column: 1
@@ -926,6 +1013,9 @@
       }
   view_layout:
     em_id: total-discharge
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 6
     em_name: Total Discharge
     em_column: 1
@@ -956,6 +1046,9 @@
       }
   view_layout:
     em_id: daytime-consumption
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 6
     em_name: Daytime Consumption
     em_column: 1
@@ -986,6 +1079,9 @@
       }
   view_layout:
     em_id: night-consumption
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 6
     em_name: Night Consumption
     em_column: 1
@@ -1015,6 +1111,9 @@
       }
   view_layout:
     em_id: consumed-from-pv
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 6
     em_name: Consumed from PV
     em_column: 1
@@ -1044,6 +1143,9 @@
       }
   view_layout:
     em_id: consumed-from-battery
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 6
     em_name: Consumed from Battery
     em_column: 1
@@ -1074,6 +1176,9 @@
       }
   view_layout:
     em_id: consumed-from-grid
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 6
     em_name: Consumed from Grid
     em_column: 1
@@ -1255,6 +1360,10 @@
       }
   view_layout:
     em_id: inverter-last-12-hours
+    em_resize:
+      vertical: true
+      mode: apexcharts
+      min_chart_height: 120
     em_width: 12
     em_name: Inverter - Last 12 Hours
     em_column: 1
@@ -1288,6 +1397,10 @@
       } return data;
   view_layout:
     em_id: current-power-profile
+    em_resize:
+      vertical: true
+      mode: apexcharts
+      min_chart_height: 120
     em_width: 12
     em_name: Current Power Profile
     em_column: 1
@@ -1304,6 +1417,9 @@
   weather_intensity: 1
   view_layout:
     em_id: energy-flow-visual
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 12
     em_name: Energy Flow Visual
     em_column: 2
@@ -1330,6 +1446,9 @@
         }
   view_layout:
     em_id: demand-period-active-notification
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 12
     em_name: Demand Period Active Notification
     em_column: 2
@@ -1391,6 +1510,9 @@
   gauge_type: standard
   view_layout:
     em_id: solar-forecast-today
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 4
     em_name: Solar Forecast Today
     em_column: 2
@@ -1436,6 +1558,9 @@
     rows: 3
   view_layout:
     em_id: forecast-tomorrow
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 4
     em_name: Forecast Tomorrow
     em_column: 2
@@ -1481,6 +1606,9 @@
     rows: 3
   view_layout:
     em_id: forecast-day-after-tomorrow
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 4
     em_name: Forecast Day After Tomorrow
     em_column: 2
@@ -1667,6 +1795,11 @@
             width: 2
   view_layout:
     em_id: 24-hour-energy-plan
+    em_resize:
+      vertical: true
+      mode: apexcharts
+      min_chart_height: 120
+      surface_owner: em-forecast-tabs
     em_width: 12
     em_name: Energy Plan
     em_column: 2
@@ -1799,6 +1932,11 @@
             return t.filter(p => Number.isFinite(Date.parse(p.ts))).map(p => [Date.parse(p.ts), Number(p.setpoints?.curtail_pct ?? 0)]);
   view_layout:
     em_id: price-and-curtailment-forecast
+    em_resize:
+      vertical: true
+      mode: apexcharts
+      min_chart_height: 120
+      surface_owner: em-forecast-tabs
     em_width: 12
     em_name: Price and Curtailment Forecast
     em_column: 2
@@ -1912,6 +2050,11 @@
             return t.filter(p => Number.isFinite(Date.parse(p.ts))).map(p => [Date.parse(p.ts), Number(p.ev?.ev_soc ?? 0)]);
   view_layout:
     em_id: ev-charging-forecast
+    em_resize:
+      vertical: true
+      mode: apexcharts
+      min_chart_height: 120
+      surface_owner: em-forecast-tabs
     em_width: 12
     em_name: EV Charging Forecast
     em_column: 2
@@ -2195,6 +2338,9 @@
   state_color: true
   view_layout:
     em_id: system-status
+    em_resize:
+      vertical: true
+      mode: center
     em_width: 12
     em_name: System Status
     em_column: 0
@@ -2206,6 +2352,9 @@
   grid_export_entity: sensor.inverter_export_power
   view_layout:
     em_id: em-system-limimts
+    em_resize:
+      vertical: true
+      mode: stretch
     em_name: System Limits
     em_width: 12
     em_column: 0
@@ -2215,6 +2364,9 @@
   title: Solar Headroom
   view_layout:
     em_id: em-solar-headroom
+    em_resize:
+      vertical: true
+      mode: stretch
     em_name: Solar Headroom
     em_width: 12
     em_column: 0
@@ -2224,6 +2376,9 @@
   title: Solar Performance
   view_layout:
     em_id: em-solar-performance
+    em_resize:
+      vertical: true
+      mode: responsive
     em_name: Solar Performance
     em_width: 12
     em_column: 0
@@ -2237,6 +2392,9 @@
   show_state: false
   view_layout:
     em_id: em-power-boost
+    em_resize:
+      vertical: true
+      mode: center
     em_name: Power Boost Toggle
     em_width: 4
     em_column: 0
@@ -2247,6 +2405,9 @@
   scheduler_path: /energy-scheduler/0
   view_layout:
     em_id: em-load-scheduler
+    em_resize:
+      vertical: true
+      mode: stretch
     em_name: Load Scheduler
     em_width: 12
     em_column: 0
@@ -2311,6 +2472,9 @@
   state_color: true
   view_layout:
     em_id: system-information
+    em_resize:
+      vertical: true
+      mode: center
     em_width: 12
     em_name: System Information
     em_column: 2
@@ -2340,6 +2504,9 @@
       mode: box
   view_layout:
     em_id: battery-soc-settings
+    em_resize:
+      vertical: true
+      mode: center
     em_width: 12
     em_name: Battery SoC Settings
     em_column: 2
@@ -2399,6 +2566,9 @@
       mode: box
   view_layout:
     em_id: power-settings
+    em_resize:
+      vertical: true
+      mode: center
     em_width: 12
     em_name: Power Settings
     em_column: 2
@@ -2449,6 +2619,9 @@
         name: Max buy price Signal
   view_layout:
     em_id: scheduled-charge
+    em_resize:
+      vertical: true
+      mode: center
     em_width: 12
     em_name: Scheduled Charge
     em_column: 2
@@ -2491,6 +2664,9 @@
       format: precision1
   view_layout:
     em_id: power-status
+    em_resize:
+      vertical: true
+      mode: center
     em_width: 12
     em_name: Power Status
     em_column: 2
@@ -2594,6 +2770,9 @@
       format: precision2
   view_layout:
     em_id: energy-today
+    em_resize:
+      vertical: true
+      mode: center
     em_width: 12
     em_name: Energy Today
     em_column: 2
@@ -2766,6 +2945,9 @@
         format: precision0
   view_layout:
     em_id: inverter-settings
+    em_resize:
+      vertical: true
+      mode: center
     em_width: 12
     em_name: Inverter Settings
     em_column: 2
@@ -2836,6 +3018,9 @@
   update_time_use_attr: true
   view_layout:
     em_id: weather-today
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 12
     em_name: Weather Today
     em_column: 1
@@ -2906,6 +3091,9 @@
   update_time_use_attr: true
   view_layout:
     em_id: weather-four-day-forecast
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 12
     em_name: Weather Four Day Forecast
     em_column: 1
@@ -2963,6 +3151,9 @@
         - 0
   view_layout:
     em_id: battery-level
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 4
     em_name: Battery Level Gauge
     em_column: 2
@@ -3191,6 +3382,10 @@
                 fontSize: "11px"
   view_layout:
     em_id: energy-consumption-card
+    em_resize:
+      vertical: true
+      mode: apexcharts
+      min_chart_height: 120
     em_width: 12
     em_name: Energy Consumption Card
     em_column: 2
@@ -3211,6 +3406,9 @@
   show_legend: true
   view_layout:
     em_id: bom-rain-radar
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 12
     em_name: BOM Rain Radar
     em_column: 2
@@ -3237,6 +3435,9 @@
         }
   view_layout:
     em_id: net_monthly
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 4
     em_name: Net Cost Monthy
     em_column: 1
@@ -3253,6 +3454,9 @@
       ## {{ states('sensor.import_formatted_monthly') }}
   view_layout:
     em_id: buy_monthly
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 4
     em_name: Monthly Buy
     em_column: 1
@@ -3269,6 +3473,9 @@
       ## {{ states('sensor.export_formatted_monthly') }}
   view_layout:
     em_id: sell_monthly
+    em_resize:
+      vertical: true
+      mode: stretch
     em_width: 4
     em_name: Monthly Sell
     em_column: 1
@@ -3277,6 +3484,9 @@
 - type: entities
   view_layout:
     em_id: inverter-system-information
+    em_resize:
+      vertical: true
+      mode: center
     em_duplicate_of: system-information
     em_name: System Information
     em_default_tab: inverter
@@ -3343,6 +3553,9 @@
 - type: entities
   view_layout:
     em_id: inverter-system-status
+    em_resize:
+      vertical: true
+      mode: center
     em_duplicate_of: system-status
     em_name: System Status
     em_default_tab: inverter
@@ -3626,6 +3839,9 @@
 - type: entities
   view_layout:
     em_id: inverter-battery-soc-settings
+    em_resize:
+      vertical: true
+      mode: center
     em_duplicate_of: battery-soc-settings
     em_name: Battery SOC Settings
     em_default_tab: inverter
@@ -3657,6 +3873,9 @@
 - type: entities
   view_layout:
     em_id: inverter-power-settings
+    em_resize:
+      vertical: true
+      mode: center
     em_duplicate_of: power-settings
     em_name: Power Settings
     em_default_tab: inverter
@@ -3718,6 +3937,9 @@
 - type: markdown
   view_layout:
     em_id: inverter-automation-warning
+    em_resize:
+      vertical: true
+      mode: stretch
     em_companion_of: power-settings
     em_name: Automation Warning
     em_default_tab: inverter
@@ -3743,6 +3965,9 @@
 - type: entities
   view_layout:
     em_id: inverter-scheduled-charge
+    em_resize:
+      vertical: true
+      mode: center
     em_duplicate_of: scheduled-charge
     em_name: Scheduled Charge
     em_default_tab: inverter
@@ -3795,6 +4020,9 @@
 - type: entities
   view_layout:
     em_id: inverter-power-status
+    em_resize:
+      vertical: true
+      mode: center
     em_duplicate_of: power-status
     em_name: Power Status
     em_default_tab: inverter
@@ -3839,6 +4067,9 @@
 - type: entities
   view_layout:
     em_id: inverter-energy-today
+    em_resize:
+      vertical: true
+      mode: center
     em_duplicate_of: energy-today
     em_name: Energy Today
     em_default_tab: inverter
@@ -3944,6 +4175,9 @@
 - type: entities
   view_layout:
     em_id: inverter-control-settings
+    em_resize:
+      vertical: true
+      mode: center
     em_duplicate_of: inverter-settings
     em_name: Inverter Settings
     em_default_tab: inverter
