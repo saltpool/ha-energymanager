@@ -1,4 +1,4 @@
-# === ENERGY_MANAGER_UTILITY_METERS_START v2.0.0 ===
+# === ENERGY_MANAGER_UTILITY_METERS_START v2.2.0 ===
 # Five minutes
 inverter_import_energy_5_minutes:
   unique_id: inverter_import_energy_5_minutes
@@ -10,6 +10,30 @@ inverter_export_energy_5_minutes:
   unique_id: inverter_export_energy_5_minutes
   name: "Inverter: Export Energy (5 Minutes)"
   source: sensor.exported_energy_total
+  cron: "*/5 * * * *"
+
+inverter_pv_energy_5_minutes:
+  unique_id: inverter_pv_energy_5_minutes
+  name: "Inverter: PV Energy (5 Minutes)"
+  source: sensor.pv_energy_total
+  cron: "*/5 * * * *"
+
+inverter_batt_charge_energy_5_minutes:
+  unique_id: inverter_batt_charge_energy_5_minutes
+  name: "Inverter: Battery Charge Energy (5 Minutes)"
+  source: sensor.batt_charge_energy_total
+  cron: "*/5 * * * *"
+
+inverter_batt_discharge_energy_5_minutes:
+  unique_id: inverter_batt_discharge_energy_5_minutes
+  name: "Inverter: Battery Discharge Energy (5 Minutes)"
+  source: sensor.batt_discharge_energy_total
+  cron: "*/5 * * * *"
+
+inverter_load_energy_5_minutes:
+  unique_id: inverter_load_energy_5_minutes
+  name: "Inverter: House Load Energy (5 Minutes)"
+  source: sensor.total_consumed_energy
   cron: "*/5 * * * *"
 
 # Fifteen Minutes
@@ -25,6 +49,30 @@ inverter_export_energy_15_minutes:
   source: sensor.exported_energy_total
   cycle: quarter-hourly
 
+inverter_pv_energy_15_minutes:
+  unique_id: inverter_pv_energy_15_minutes
+  name: "Inverter: PV Energy (15 Minutes)"
+  source: sensor.pv_energy_total
+  cycle: quarter-hourly
+
+inverter_batt_charge_energy_15_minutes:
+  unique_id: inverter_batt_charge_energy_15_minutes
+  name: "Inverter: Battery Charge Energy (15 Minutes)"
+  source: sensor.batt_charge_energy_total
+  cycle: quarter-hourly
+
+inverter_batt_discharge_energy_15_minutes:
+  unique_id: inverter_batt_discharge_energy_15_minutes
+  name: "Inverter: Battery Discharge Energy (15 Minutes)"
+  source: sensor.batt_discharge_energy_total
+  cycle: quarter-hourly
+
+inverter_load_energy_15_minutes:
+  unique_id: inverter_load_energy_15_minutes
+  name: "Inverter: House Load Energy (15 Minutes)"
+  source: sensor.total_consumed_energy
+  cycle: quarter-hourly
+
 # Hourly
 inverter_import_energy_hourly:
   unique_id: inverter_import_energy_hourly
@@ -36,6 +84,30 @@ inverter_export_energy_hourly:
   unique_id: inverter_export_energy_hourly
   name: "Inverter: Export Energy (Hourly)"
   source: sensor.exported_energy_total
+  cycle: hourly
+
+inverter_pv_energy_hourly:
+  unique_id: inverter_pv_energy_hourly
+  name: "Inverter: PV Energy (Hourly)"
+  source: sensor.pv_energy_total
+  cycle: hourly
+
+inverter_batt_charge_energy_hourly:
+  unique_id: inverter_batt_charge_energy_hourly
+  name: "Inverter: Battery Charge Energy (Hourly)"
+  source: sensor.batt_charge_energy_total
+  cycle: hourly
+
+inverter_batt_discharge_energy_hourly:
+  unique_id: inverter_batt_discharge_energy_hourly
+  name: "Inverter: Battery Discharge Energy (Hourly)"
+  source: sensor.batt_discharge_energy_total
+  cycle: hourly
+
+inverter_load_energy_hourly:
+  unique_id: inverter_load_energy_hourly
+  name: "Inverter: House Load Energy (Hourly)"
+  source: sensor.total_consumed_energy
   cycle: hourly
 
 electricity_import_cost_hourly:
@@ -200,7 +272,7 @@ yearly_exported_power:
 # USER UTILITY METERS
 # ============================================================
 #
-# Add your own utility meters below this line.
+# Add your own utility meters below this section.
 # Energy Manager updates only replace the tagged section above.
 #
 # Alternatively, utility meters can be defined in your own
