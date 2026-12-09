@@ -18,16 +18,16 @@ inverter_pv_energy_5_minutes:
   source: sensor.pv_energy_total
   cron: "*/5 * * * *"
 
-inverter_batt_charge_energy_5_minutes:
-  unique_id: inverter_batt_charge_energy_5_minutes
+inverter_battery_charge_energy_5_minutes:
+  unique_id: inverter_battery_charge_energy_5_minutes
   name: "Inverter: Battery Charge Energy (5 Minutes)"
-  source: sensor.batt_charge_energy_total
+  source: sensor.battery_charge_energy_total
   cron: "*/5 * * * *"
 
-inverter_batt_discharge_energy_5_minutes:
-  unique_id: inverter_batt_discharge_energy_5_minutes
+inverter_battery_discharge_energy_5_minutes:
+  unique_id: inverter_battery_discharge_energy_5_minutes
   name: "Inverter: Battery Discharge Energy (5 Minutes)"
-  source: sensor.batt_discharge_energy_total
+  source: sensor.battery_discharge_energy_total
   cron: "*/5 * * * *"
 
 inverter_load_energy_5_minutes:
@@ -62,16 +62,16 @@ inverter_pv_energy_15_minutes:
   source: sensor.pv_energy_total
   cycle: quarter-hourly
 
-inverter_batt_charge_energy_15_minutes:
-  unique_id: inverter_batt_charge_energy_15_minutes
+inverter_battery_charge_energy_15_minutes:
+  unique_id: inverter_battery_charge_energy_15_minutes
   name: "Inverter: Battery Charge Energy (15 Minutes)"
-  source: sensor.batt_charge_energy_total
+  source: sensor.battery_charge_energy_total
   cycle: quarter-hourly
 
-inverter_batt_discharge_energy_15_minutes:
-  unique_id: inverter_batt_discharge_energy_15_minutes
+inverter_battery_discharge_energy_15_minutes:
+  unique_id: inverter_battery_discharge_energy_15_minutes
   name: "Inverter: Battery Discharge Energy (15 Minutes)"
-  source: sensor.batt_discharge_energy_total
+  source: sensor.battery_discharge_energy_total
   cycle: quarter-hourly
 
 inverter_load_energy_15_minutes:
@@ -99,16 +99,16 @@ inverter_pv_energy_hourly:
   source: sensor.pv_energy_total
   cycle: hourly
 
-inverter_batt_charge_energy_hourly:
-  unique_id: inverter_batt_charge_energy_hourly
+inverter_battery_charge_energy_hourly:
+  unique_id: inverter_battery_charge_energy_hourly
   name: "Inverter: Battery Charge Energy (Hourly)"
-  source: sensor.batt_charge_energy_total
+  source: sensor.battery_charge_energy_total
   cycle: hourly
 
-inverter_batt_discharge_energy_hourly:
-  unique_id: inverter_batt_discharge_energy_hourly
+inverter_battery_discharge_energy_hourly:
+  unique_id: inverter_battery_discharge_energy_hourly
   name: "Inverter: Battery Discharge Energy (Hourly)"
-  source: sensor.batt_discharge_energy_total
+  source: sensor.battery_discharge_energy_total
   cycle: hourly
 
 inverter_load_energy_hourly:
