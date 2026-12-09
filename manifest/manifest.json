@@ -1,6 +1,6 @@
 {
-  "version": "2.1.0",
-  "changelog": "FoxESS support. Updated PV Dashboard framework. Various fixes.<br>Will include forced reboot!",
+  "version": "2.2.0",
+  "changelog": "TBA.<br>Will include forced reboot!",
   "restart_required": true,
   "generated_at": "2026-10-27T18:00:00Z",
   "files": {
