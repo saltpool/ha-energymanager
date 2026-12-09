@@ -43,7 +43,7 @@ rest_command:
     payload: "{\"source\":\"dashboard\"}"
 # === ENERGY_MANAGER_SHELL_COMMANDS_END ===
 
-# === ENERGY_MANAGER_SENSORS_START v2.0.0 ===
+# === ENERGY_MANAGER_SENSORS_START v2.2.0 ===
 sensor:
   - platform: integration
     source: sensor.inverter_import_power
@@ -157,6 +157,17 @@ sensor:
     round: 3
     max_sub_interval:
       minutes: 1
+
+  - platform: integration
+    source: sensor.ev_charging_power
+    name: "EV Charging Energy"
+    unique_id: ev_charging_energy
+    unit_prefix: k
+    unit_time: h
+    method: left
+    round: 3
+    max_sub_interval:
+      seconds: 1
 
 command_line:
   - sensor:
@@ -2841,5 +2852,3 @@ template:
       %p') if s is defined else 'Unavailable' }}"
 
 # === ENERGY_MANAGER_UPDATE_INPUTS_END ===
-
-
