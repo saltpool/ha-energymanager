@@ -1,4 +1,4 @@
-# === ENERGY_MANAGER_TEMPLATES_START v2.1.0 ===
+# === ENERGY_MANAGER_TEMPLATES_START v2.2.0 ===
 template:
   - sensor:
       - name: "inverter_device_type"
@@ -1258,6 +1258,18 @@ template:
           {% else %}
             0
           {% endif %}
+      - name: "EV Charging Power"
+        unique_id: ev_charging_power
+        device_class: power
+        state_class: measurement
+        unit_of_measurement: "W"
+        availability: >
+          {{ is_number(states('sensor.charger_current_import'))
+             and states('input_select.em_ev_site_phases') in ['1', '3'] }}
+        state: >
+          {% set amps = states('sensor.charger_current_import') | float(0) %}
+          {% set phases = states('input_select.em_ev_site_phases') | int(1) %}
+          {{ ([amps, 0] | max) * 230 * phases }}
 
   - select:
       - name: "inverter_charge_discharge_mode_select"
