@@ -49,6 +49,8 @@ def migrate_profiles(legacy: dict) -> list[dict]:
         v2 = profiles.get(key) if key in profiles else next(iter(profiles.values()))
     tabs.append({"id": "primary", "name": "Overview", "cards": v2.get("cards", {})})
     tabs.append({"id": "inverter", "name": "Inverter", "cards": (v1 or {}).get("cards", {})})
+    for tab in tabs:
+        tab["device_columns"] = {"tablet": DEFAULT_COLUMNS, "mobile": 1}
     skip = {id(p) for p in (v1, v2) if p is not None}
     for key, profile in profiles.items():
         if id(profile) in skip or (key == "everyday" and not profile.get("cards")):
