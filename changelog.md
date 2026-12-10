@@ -27,6 +27,7 @@
   * Battery discharge energy - 5 min, 15 min, hourly, daily
   * EV charge energy - 5 min
   * House load energy - 5 min, 15 min, hourly, daily
+* Emergency Alerting System for notification of critical issues
  
 #### Changed
 
