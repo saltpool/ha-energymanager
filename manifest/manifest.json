@@ -677,6 +677,12 @@
       "description": "Energy Manager emergency alerts validation.py",
       "new_in_version": "2.2.0"
     },
+    "custom_components/em_alerts/brand/icon.png": {
+      "action": "replace",
+      "description": "Energy Manager Logo",
+      "backup_current": false,
+      "new_in_version": "2.0.0"
+    },
     "custom_components/em_dashboard_layout/__init__.py": {
       "action": "replace",
       "description": "Dashboard Layout Component",
