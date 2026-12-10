@@ -22,6 +22,11 @@
   * Significant dashboard performance improvements.
   * Selective card loading and rendering when switching tabs or customising layouts.
   * Configuration-driven card resizing policies.
+* New utility meter based entities created, so support xxxxxx feature
+  * Battery charge energy - 5 min, 15 min, hourly, daily
+  * Battery discharge energy - 5 min, 15 min, hourly, daily
+  * EV charge energy - 5 min
+  * House load energy - 5 min, 15 min, hourly, daily
  
 #### Changed
 
