@@ -5,6 +5,16 @@
   const TAG = 'energy-manager-layout';
   if (customElements.get(TAG)) return;
   const CSS = `
+energy-manager-layout .em-emergency-alerts[hidden]{display:none}
+energy-manager-layout .em-emergency-alert{--em-alert:#b45309;background:var(--card-background-color,var(--ha-card-background));color:var(--primary-text-color);border:2px solid var(--em-alert);border-inline-start-width:6px;border-radius:10px;padding:12px 16px;margin:8px 0 12px;overflow-wrap:anywhere}
+energy-manager-layout .em-emergency-alert.critical{--em-alert:var(--error-color,#dc2626)}
+energy-manager-layout .em-emergency-alert.info{--em-alert:var(--info-color,#2563eb)}
+energy-manager-layout .em-emergency-heading{display:flex;align-items:center;gap:8px;color:var(--em-alert);margin-bottom:6px}
+energy-manager-layout .em-emergency-title{display:block;font-size:1.05em;margin-bottom:4px}
+energy-manager-layout .em-emergency-message{white-space:pre-wrap}
+energy-manager-layout .em-emergency-link{display:inline-block;margin-top:8px;color:var(--primary-text-color);text-decoration:underline;font-weight:600}
+energy-manager-layout .em-emergency-date{font-size:.8em;color:var(--secondary-text-color);margin-top:6px}
+
 energy-manager-layout{display:block;min-width:0}energy-manager-layout *{box-sizing:border-box}
 energy-manager-layout{display:block;min-width:0}energy-manager-layout *{box-sizing:border-box}
 energy-manager-layout .em-tabs{display:flex;flex:1 1 600px;min-width:0;align-items:center;gap:5px;overflow-x:auto;white-space:nowrap;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
@@ -131,6 +141,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       for(const card of this._elements.values()){
         if(card.isConnected&&card.hass!==value)card.hass=value;
       }
+      this._syncEmergencyAlerts();
       this._ensureProfiles();
       if(this._placed?.some(r=>Number.isInteger(r.h))&&this._heightFrame==null)this._heightFrame=requestAnimationFrame(()=>{this._heightFrame=null;if(this.isConnected&&!this._activeResize)for(const r of this._placed||[])if(Number.isInteger(r.h))this._applyCardHeight(r);});
     }
@@ -467,6 +478,7 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       for(const index of this._elements.keys())if(!wanted.has(index))this._releaseCard(index);
       const scroll=this._scrollSnapshot();
       this.replaceChildren();const style=el('style');style.textContent=CSS;this.append(style);const root=el('div',this._editing?'em-editing':'');this.append(root);
+      this._alertHost=el('div','em-emergency-alerts');root.append(this._alertHost);this._alertSignature=null;this._syncEmergencyAlerts();
       root.append(this._buildToolbar());
       if(this._picker){
         const panel=el('div','em-picker');panel.append(el('strong','','Show / hide'));
@@ -528,6 +540,24 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       if(this._editing)root.append(this._editingHint());
       this._restoreScroll(scroll);
       this._scrollFrame=requestAnimationFrame(()=>{this._scrollFrame=null;if(this.isConnected)this._restoreScroll(scroll);});
+    }
+    _syncEmergencyAlerts(){
+      const host=this._alertHost;if(!host?.isConnected)return;
+      const alerts=this._hass?.states?.['sensor.em_emergency_alerts']?.attributes?.alerts;
+      const items=Array.isArray(alerts)?alerts:[];
+      const signature=JSON.stringify(items);if(signature===this._alertSignature)return;
+      this._alertSignature=signature;host.replaceChildren();host.hidden=!items.length;
+      for(const item of items){
+        const severity=['critical','warning','info'].includes(item.severity)?item.severity:'warning';
+        const panel=el('section','em-emergency-alert '+severity);panel.setAttribute('role','alert');
+        const heading=el('div','em-emergency-heading'),icon=el('ha-icon');
+        icon.setAttribute('icon',severity==='critical'?'mdi:alert-octagon':severity==='warning'?'mdi:alert':'mdi:information');
+        heading.append(icon,el('strong','',severity==='critical'?'Energy Manager – Critical alert':severity==='warning'?'Energy Manager – Urgent warning':'Energy Manager – Important information'));
+        panel.append(heading,el('strong','em-emergency-title',String(item.title||'')),el('div','em-emergency-message',String(item.message||'')));
+        if(item.action_url){try{const url=new URL(item.action_url);if(url.protocol==='https:'){const link=el('a','em-emergency-link',String(item.action_label||'More information'));link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';panel.append(link);}}catch(e){}}
+        if(item.updated_at){const date=new Date(item.updated_at);if(!Number.isNaN(date.getTime()))panel.append(el('div','em-emergency-date','Updated: '+date.toLocaleString()));}
+        host.append(panel);
+      }
     }
     _gridSpecs(){
       const count=this._columnCount(),saved=this._fractional(),pins=this._pins(),entries=[];

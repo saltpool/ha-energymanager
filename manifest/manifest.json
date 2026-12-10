@@ -662,6 +662,21 @@
       "backup_current": true,
       "new_in_version": "1.2.0"
     },
+    "custom_components/em_alerts/__init__.py": {
+      "action": "replace",
+      "description": "Energy Manager emergency alerts __init__.py",
+      "new_in_version": "2.2.0"
+    },
+    "custom_components/em_alerts/manifest.json": {
+      "action": "replace",
+      "description": "Energy Manager emergency alerts manifest.json",
+      "new_in_version": "2.2.0"
+    },
+    "custom_components/em_alerts/validation.py": {
+      "action": "replace",
+      "description": "Energy Manager emergency alerts validation.py",
+      "new_in_version": "2.2.0"
+    },
     "custom_components/em_dashboard_layout/__init__.py": {
       "action": "replace",
       "description": "Dashboard Layout Component",

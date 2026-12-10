@@ -74,6 +74,7 @@ recorder:
       - call_service
       - script_started
 
+em_alerts:
 em_dashboard_layout:
 em_flexible_load_scheduler: {}
 

@@ -1,0 +1,11 @@
+{
+  "domain": "em_alerts",
+  "name": "Energy Manager Emergency Alerts",
+  "version": "2.2.0",
+  "documentation": "https://github.com/ha-energymanager/ha-energymanager",
+  "dependencies": [
+    "persistent_notification"
+  ],
+  "iot_class": "cloud_polling",
+  "codeowners": []
+}
