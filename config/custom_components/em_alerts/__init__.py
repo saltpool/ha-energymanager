@@ -74,14 +74,18 @@ async def async_setup(hass, config):
                 "retailer": state("input_select.electricity_provider"), "integrations": integrations}
         active = sorted((item for item in cache if matches(item, site)), key=lambda item: SEVERITIES.index(item["severity"]))
         hass.states.async_set(ENTITY, len(active), {"friendly_name": "Energy Manager Emergency Alerts", "alerts": active, "last_success": last_success})
-        critical = {item["id"]: item for item in active if item["severity"] == "critical"}
-        for aid in set(notified) - set(critical):
+        actionable = {item["id"]: item for item in active if item["severity"] in ("critical", "warning")}
+        next_notified = {}
+        for aid in set(notified) - set(actionable):
             persistent_notification.async_dismiss(hass, "em_alert_" + aid)
-        for aid, item in critical.items():
-            if aid not in notified:
-                persistent_notification.async_create(hass, item["title"] + "\n\n" + item["message"], title="Energy Manager – Critical alert", notification_id="em_alert_" + aid)
-        changed = set(notified) != set(critical)
-        notified = {aid: True for aid in critical}
+        for aid, item in actionable.items():
+            signature = [item["severity"], item["title"], item["message"]]
+            next_notified[aid] = signature
+            if notified.get(aid) != signature:
+                heading = "Critical alert" if item["severity"] == "critical" else "Urgent warning"
+                persistent_notification.async_create(hass, item["title"] + "\n\n" + item["message"], title="Energy Manager – " + heading, notification_id="em_alert_" + aid)
+        changed = notified != next_notified
+        notified = next_notified
         return changed
 
     async def persist():

@@ -9,6 +9,7 @@ energy-manager-layout .em-emergency-alerts[hidden]{display:none}
 energy-manager-layout .em-emergency-alert{--em-alert:#b45309;background:var(--card-background-color,var(--ha-card-background));color:var(--primary-text-color);border:2px solid var(--em-alert);border-inline-start-width:6px;border-radius:10px;padding:12px 16px;margin:8px 0 12px;overflow-wrap:anywhere}
 energy-manager-layout .em-emergency-alert.critical{--em-alert:var(--error-color,#dc2626)}
 energy-manager-layout .em-emergency-alert.info{--em-alert:var(--info-color,#2563eb)}
+energy-manager-layout .em-emergency-alert.success{--em-alert:var(--success-color,#15803d)}
 energy-manager-layout .em-emergency-heading{display:flex;align-items:center;gap:8px;color:var(--em-alert);margin-bottom:6px}
 energy-manager-layout .em-emergency-title{display:block;font-size:1.05em;margin-bottom:4px}
 energy-manager-layout .em-emergency-message{white-space:pre-wrap}
@@ -548,11 +549,11 @@ energy-manager-layout .em-hint{font-size:12px;opacity:.75;margin-top:9px}
       const signature=JSON.stringify(items);if(signature===this._alertSignature)return;
       this._alertSignature=signature;host.replaceChildren();host.hidden=!items.length;
       for(const item of items){
-        const severity=['critical','warning','info'].includes(item.severity)?item.severity:'warning';
+        const severity=['critical','warning','info','success'].includes(item.severity)?item.severity:'warning';
         const panel=el('section','em-emergency-alert '+severity);panel.setAttribute('role','alert');
         const heading=el('div','em-emergency-heading'),icon=el('ha-icon');
-        icon.setAttribute('icon',severity==='critical'?'mdi:alert-octagon':severity==='warning'?'mdi:alert':'mdi:information');
-        heading.append(icon,el('strong','',severity==='critical'?'Energy Manager – Critical alert':severity==='warning'?'Energy Manager – Urgent warning':'Energy Manager – Important information'));
+        icon.setAttribute('icon',severity==='critical'?'mdi:alert-octagon':severity==='warning'?'mdi:alert':severity==='success'?'mdi:check-circle':'mdi:information');
+        heading.append(icon,el('strong','',severity==='critical'?'Energy Manager – Critical alert':severity==='warning'?'Energy Manager – Urgent warning':severity==='success'?'Energy Manager – Issue resolved':'Energy Manager – Important information'));
         panel.append(heading,el('strong','em-emergency-title',String(item.title||'')),el('div','em-emergency-message',String(item.message||'')));
         if(item.action_url){try{const url=new URL(item.action_url);if(url.protocol==='https:'){const link=el('a','em-emergency-link',String(item.action_label||'More information'));link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';panel.append(link);}}catch(e){}}
         if(item.updated_at){const date=new Date(item.updated_at);if(!Number.isNaN(date.getTime()))panel.append(el('div','em-emergency-date','Updated: '+date.toLocaleString()));}

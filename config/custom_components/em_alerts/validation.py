@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 from packaging.specifiers import SpecifierSet
 from packaging.version import Version
 
-SEVERITIES = ("critical", "warning", "info")
+SEVERITIES = ("critical", "warning", "info", "success")
 TARGETS = {"all", "em_version", "branch", "inverter_brand", "retailer", "integration", "integration_version"}
 
 
