@@ -30,10 +30,28 @@
 * Emergency Alerting System for notification of critical issues
  
 #### Changed
+* max_sub_interval changed from 5 mins to 30 seconds for the following entities:
+  * sensor.imported_energy_total
+  * sensor.exported_energy_total
+  * sensor.pv_energy_total
+  * sensor.battery_charge_energy_total
+  * sensor.battery_discharge_energy_total
 
 #### Fixed
 
 </details>
+
+<details>
+<summary><strong>2.1.1 - 2026-12-10</strong></summary>
+
+### Changed
+* BOM integration fix - old BOM API showing 403 errors
+  * Changed from stable to alpha stream from Marketplace
+  * Added patches for integration migration issues reported in official BOM integration github discussions
+* Updated dashboard framework to force single column on default mobile tabs for users migrating from v2.0.0
+
+</details>
+
 
 <details>
 <summary><strong>2.1.0 - 2026-12-05</strong></summary>
